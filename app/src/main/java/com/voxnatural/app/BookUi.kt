@@ -34,6 +34,12 @@ internal fun View.rounded(color: Int, radius: Float, stroke: Int? = null) = Grad
 
 internal fun Activity.applyBookInsets(root: View, dark: Boolean) {
  WindowCompat.setDecorFitsSystemWindows(window, false)
+ if (android.os.Build.VERSION.SDK_INT < 35) {
+  @Suppress("DEPRECATION")
+  window.statusBarColor = Color.TRANSPARENT
+  @Suppress("DEPRECATION")
+  window.navigationBarColor = Color.TRANSPARENT
+ }
  if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
  WindowInsetsControllerCompat(window, root).apply {
   isAppearanceLightStatusBars = !dark

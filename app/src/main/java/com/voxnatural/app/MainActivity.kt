@@ -38,7 +38,7 @@ class MainActivity : Activity() {
  private enum class Filter(val label: String) {
   ALL("Todos"), DOCUMENTS("Documentos"), AUDIO("Audiolibros"), PENDING("Pendientes"), FAVORITES("Favoritos")
  }
- private val prefs by lazy { getPreferences(MODE_PRIVATE) }
+ private val prefs by lazy { getSharedPreferences(PLAYBACK_PREFS,MODE_PRIVATE) }
  private val docs by lazy { File(filesDir, "library").apply { mkdirs() } }
  private val jobs by lazy { ConversionJobs(this) }
  private val refresh = Handler(Looper.getMainLooper())
@@ -743,11 +743,14 @@ class MainActivity : Activity() {
     "Espacio libre: ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}"
   }
   val ids=narrators.map { View.generateViewId() }
-  for((index,item) in narrators.withIndex()) group.addView(RadioButton(this).apply {
-   id=ids[index];text=item.label
-   minHeight=dp(48);setTextColor(ink())
-   buttonTintList=ColorStateList.valueOf(palette.accent)
-  })
+  for((index,item) in narrators.withIndex()) {
+   if(item.id<0) label(group,"Alternativa del dispositivo",13)
+   group.addView(RadioButton(this).apply {
+    id=ids[index];text=item.label
+    minHeight=dp(48);setTextColor(ink())
+    buttonTintList=ColorStateList.valueOf(palette.accent)
+   })
+  }
   group.check(ids[narrators.indexOf(voice)])
   group.setOnCheckedChangeListener { _,id ->
    voice=narrators[ids.indexOf(id)];preview.stop();update()
@@ -876,14 +879,30 @@ class MainActivity : Activity() {
   section(root).also { block ->
    label(block,"Almacenamiento y rendimiento",23)
    label(block,"Espacio libre · ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}",14)
-   actionButton(block,"Limpiar muestras temporales") {
+   actionButton(block,"Limpiar archivos temporales") {
     preview.stop()
     work.execute {
-     val dir=File(cacheDir,"voice-preview")
      val cutoff=System.currentTimeMillis()-60*60*1000
-     dir.listFiles()?.filter { it.isFile && it.name.startsWith("sample-") && it.lastModified()<cutoff }
-      ?.forEach { it.delete() }
-     refresh.post { if(!isDestroyed) toast("Se limpiaron las muestras temporales antiguas") }
+     var removed=0L
+     fun remove(file:File) {
+      if(file.isFile && file.lastModified()<cutoff) {
+       val size=file.length()
+       if(file.delete()) removed+=size
+      }
+     }
+     if(synthesisLock.tryLock()) {
+      try {
+       File(cacheDir,"voice-preview").listFiles()?.filter { it.name.startsWith("sample-") }?.forEach(::remove)
+       docs.listFiles()?.filter { it.isDirectory && it.name!=ConversionJobs.activeBook }?.forEach { folder ->
+        remove(File(folder,"audio.tmp"))
+        remove(File(folder,"audio.mp3.tmp"))
+       }
+      } finally { synthesisLock.unlock() }
+     }
+     refresh.post {
+      if(!isDestroyed) toast(if(removed>0) "Liberado: ${android.text.format.Formatter.formatFileSize(this,removed)}"
+       else "Sin archivos temporales antiguos disponibles para limpiar")
+     }
     }
    }
   }
@@ -921,7 +940,7 @@ class MainActivity : Activity() {
  private fun readPdf(f:File){
   try{
    val renderer=android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(File(f,"original"),android.os.ParcelFileDescriptor.MODE_READ_ONLY))
-   val prefs=getPreferences(0);var page=prefs.getInt("read:"+f.name,0).coerceIn(0,renderer.pageCount-1)
+   val prefs=this.prefs;var page=prefs.getInt("read:"+f.name,0).coerceIn(0,renderer.pageCount-1)
    var dual=false
    val panel=LinearLayout(this).apply{orientation=1;setBackgroundColor(paper())}
    val stats=label(panel,"",16)
@@ -944,8 +963,8 @@ class MainActivity : Activity() {
  }
  private fun readingProgress(f:File):String {
   val total=File(f,"text").length()
-  val pos=getPreferences(0).getInt("read:"+f.name,0)
-  val pages=getPreferences(0).getInt("pages:"+f.name,0)
+  val pos=prefs.getInt("read:"+f.name,0)
+  val pages=prefs.getInt("pages:"+f.name,0)
   return if(pages>0)"Página ${pos+1} de $pages · ${((pos+1)*100L/pages).coerceAtMost(100)}%" else if(total>0)"Sin iniciar lectura" else "Sin texto"
  }
  private fun readBook(f:File){
@@ -955,7 +974,7 @@ class MainActivity : Activity() {
    val pages=mutableListOf<String>();var start=0
    while(start<source.length){var end=(start+1800).coerceAtMost(source.length);if(end<source.length){val space=source.lastIndexOf(' ',end);if(space>start+900)end=space};pages.add(source.substring(start,end));start=end}
    if(pages.isEmpty()){toast("Sin texto");return}
-   val prefs=getPreferences(0);var index=prefs.getInt("read:"+f.name,0).coerceIn(0,pages.lastIndex)
+   val prefs=this.prefs;var index=prefs.getInt("read:"+f.name,0).coerceIn(0,pages.lastIndex)
    var doublePage=false
    val panel=LinearLayout(this).apply{orientation=1;setBackgroundColor(paper());setPadding(dp(16),dp(12),dp(16),dp(12))}
    val stats=label(panel,"",16)

@@ -2,6 +2,8 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 val phonemizer = providers.gradleProperty("voxPhonemizer").orElse("legacy").get()
 require(phonemizer in setOf("legacy", "unam")) { "Unknown phonemizer: $phonemizer" }
 
+val sideBySide = providers.gradleProperty("voxSideBySide").map(String::toBoolean).orElse(false)
+
 android {
  sourceSets.named("main") {
   java.srcDir("src/$phonemizer/java")
@@ -11,7 +13,8 @@ android {
  compileSdk = 35
  androidResources { noCompress.addAll(listOf("onnx", "bin")) }
  defaultConfig {
-  applicationId = "com.voxnatural.app"
+  applicationId = if (sideBySide.get()) "com.voxnatural.app.preview" else "com.voxnatural.app"
+  manifestPlaceholders["voxLabel"] = if (sideBySide.get()) "VoxNatural AI Pruebas" else "VoxNatural AI"
   minSdk = 26
   targetSdk = 35
   versionCode = 4

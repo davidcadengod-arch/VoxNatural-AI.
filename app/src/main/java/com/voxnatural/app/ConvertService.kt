@@ -76,6 +76,8 @@ class ConvertService:Service(){
   catch(e:Exception) {
    if(interrupted) report(ConversionStage.INTERRUPTED, "Los fragmentos verificados se conservan")
    else report(ConversionStage.ERROR, e.message ?: "Error de conversión")
+  } catch(e:LinkageError) {
+   report(ConversionStage.ERROR,"No se pudo cargar la biblioteca del motor")
   } finally {
    synchronized(jobLock) {
     if(job.stage.active) report(ConversionStage.INTERRUPTED)

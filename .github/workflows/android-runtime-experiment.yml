@@ -123,6 +123,21 @@ jobs:
           name: VoxNatural-UNAM-device-tests
           if-no-files-found: error
           path: app/build/outputs/apk/androidTest/debug/*.apk
+      - name: Build separate-installation APK
+        run: |
+          gradle -PvoxPhonemizer=unam -PvoxSideBySide=true :app:assembleDebug --no-daemon
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+          python3 scripts/verify-apk.py "$apk" --phonemizer unam
+          mkdir -p standalone
+          cp "$apk" standalone/VoxNatural-Pruebas.apk
+          (cd standalone && sha256sum VoxNatural-Pruebas.apk | tee APK.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoxNatural-UNAM-instalacion-paralela
+          if-no-files-found: error
+          retention-days: 14
+          path: standalone/
   instrumented:
     name: Android 15 emulator acceptance
     runs-on: ubuntu-latest
@@ -188,6 +203,9 @@ jobs:
             com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/library-landscape.txt
           grep -E '^OK \(' qa-device/library-landscape.txt
           adb exec-out run-as com.voxnatural.app cat files/qa-library.png > qa-device/library-landscape.png
+          adb shell am instrument -w -e isolatedPlayback true -e class com.voxnatural.app.PlaybackUiTest \
+            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/playback.txt
+          grep -E '^OK \(' qa-device/playback.txt
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
             com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
           grep -E '^OK \(' qa-device/synthesis.txt

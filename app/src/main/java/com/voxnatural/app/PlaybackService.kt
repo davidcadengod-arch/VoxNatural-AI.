@@ -329,7 +329,7 @@ class PlaybackService : Service() {
   private const val PAUSE = "com.voxnatural.app.playback.PAUSE"
   private const val BACK = "com.voxnatural.app.playback.BACK"
   private const val FORWARD = "com.voxnatural.app.playback.FORWARD"
-  private const val STOP = "com.voxnatural.app.playback.STOP"
+  internal const val STOP = "com.voxnatural.app.playback.STOP"
   private const val CHANNEL = "audiobooks"
   private const val NOTIFICATION = 2
  }

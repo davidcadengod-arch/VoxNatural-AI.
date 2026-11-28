@@ -1,0 +1,91 @@
+package com.voxnatural.app
+
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class PlaybackUiTest {
+ private val instrumentation=InstrumentationRegistry.getInstrumentation()
+ private val context=instrumentation.targetContext
+
+ @Test fun openingAndMinimizingKeepsTheSamePlaybackRunning() {
+  assumeTrue(InstrumentationRegistry.getArguments().getString("isolatedPlayback")=="true")
+  val prefs=context.getSharedPreferences(PLAYBACK_PREFS,Context.MODE_PRIVATE)
+  val folder=File(context.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }
+  val audio=File(folder,"audio-300.wav")
+  val position=PlaybackService.positionKey(audio)
+  val oldPath=prefs.getString("lastAudioPath",null)
+  val oldPrompt=prefs.getBoolean("notificationPrompted",false)
+  prefs.edit().putBoolean("notificationPrompted",true).commit()
+  File(folder,"name").writeText("Audiolibro de prueba.txt")
+  File(folder,"text").writeText("Prueba de reproducción.")
+  writeWave(audio)
+  var opened:MainActivity?=null
+  try {
+   val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)) as MainActivity
+   opened=activity
+   eventually(activity) { root -> click(root,"Escuchar") }
+   eventually(activity) { root ->
+    texts(root).any { "00:22 total" in it } && texts(root).contains("Pausar")
+   }
+   eventually(activity) { root -> click(root,"⌄  Minimizar reproductor") }
+   eventually(activity) { root ->
+    texts(root).contains("Mi biblioteca") && allViews(root).any { it.contentDescription=="Pausar audiolibro" && it.isShown }
+   }
+   val before=prefs.getInt(position,0)
+   instrumentation.runOnMainSync { activity.moveTaskToBack(true) }
+   val deadline=SystemClock.elapsedRealtime()+9000
+   while(prefs.getInt(position,0)<=before && SystemClock.elapsedRealtime()<deadline) SystemClock.sleep(150)
+   assertTrue("Playback position should advance with the activity in the background",prefs.getInt(position,0)>before)
+  } finally {
+   opened?.let { activity -> instrumentation.runOnMainSync { activity.finish() } }
+   context.stopService(Intent(context,PlaybackService::class.java))
+   instrumentation.waitForIdleSync()
+   prefs.edit().putString("lastAudioPath",oldPath).putBoolean("notificationPrompted",oldPrompt).remove(position).apply()
+   folder.deleteRecursively()
+  }
+ }
+
+ private fun eventually(activity:MainActivity, condition:(View)->Boolean) {
+  val deadline=SystemClock.elapsedRealtime()+7000
+  var satisfied=false
+  while(!satisfied && SystemClock.elapsedRealtime()<deadline) {
+   instrumentation.runOnMainSync { satisfied=condition(activity.findViewById(android.R.id.content)) }
+   if(!satisfied) SystemClock.sleep(100)
+  }
+  assertTrue("Expected control or state was not found",satisfied)
+ }
+
+ private fun click(root:View,text:String):Boolean =
+  allViews(root).filterIsInstance<Button>().firstOrNull { it.isShown && it.text.toString()==text }?.performClick()==true
+
+ private fun texts(root:View)=allViews(root).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+ private fun allViews(view:View):List<View> =
+  listOf(view)+if(view is ViewGroup) (0 until view.childCount).flatMap { allViews(view.getChildAt(it)) } else emptyList()
+
+ private fun writeWave(file:File) {
+  val rate=16000
+  val frames=rate*22
+  val header=ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+  header.put("RIFF".toByteArray()).putInt(36+frames*2).put("WAVEfmt ".toByteArray())
+  header.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate*2).putShort(2).putShort(16)
+  header.put("data".toByteArray()).putInt(frames*2)
+  file.outputStream().use {
+   it.write(header.array())
+   it.write(ByteArray(frames*2))
+  }
+ }
+}

@@ -1,6 +1,9 @@
 package com.voxnatural.app
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +14,11 @@ import kotlin.concurrent.withLock
 internal class VoicePreview(context: Context, private val canPlay: () -> Boolean, private val changed: () -> Unit) {
  private val app = context.applicationContext
  private val main = Handler(Looper.getMainLooper())
+ private val audio=app.getSystemService(AudioManager::class.java)
+ private val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+  .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+ private val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+  .setAudioAttributes(attributes).setOnAudioFocusChangeListener { if(it<0) stop("Muestra interrumpida") }.build()
  private var player: MediaPlayer? = null
  private var output: File? = null
  @Volatile private var generation = 0
@@ -54,6 +62,9 @@ internal class VoicePreview(context: Context, private val canPlay: () -> Boolean
    } catch(e: Exception) {
     target?.delete()
     main.post { if(token==generation) setState("Error: ${e.message ?: "muestra no disponible"}") }
+   } catch(e:LinkageError) {
+    target?.delete()
+    main.post { if(token==generation) setState("No se pudo cargar el motor") }
    }
   }
  }
@@ -63,9 +74,12 @@ internal class VoicePreview(context: Context, private val canPlay: () -> Boolean
   try {
    val current=MediaPlayer()
    player=current
+   current.setAudioAttributes(attributes)
    current.setDataSource(file.absolutePath)
    current.setOnPreparedListener {
-    if(player===it && canPlay()) { it.start();setState("Reproduciendo") }
+    if(player===it && canPlay() && audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+     it.start();setState("Reproduciendo")
+    }
     else if(player===it) stop("Muestra detenida")
    }
    current.setOnCompletionListener { if(player===it) stop("Muestra terminada") }
@@ -76,10 +90,13 @@ internal class VoicePreview(context: Context, private val canPlay: () -> Boolean
 
  fun pause() {
   val current=player ?: return
-  if(current.isPlaying) { current.pause();setState("Pausado") }
+  if(current.isPlaying) {
+   current.pause();audio.abandonAudioFocusRequest(focus);setState("Pausado")
+  }
  }
  fun stop(message: String = "") {
   generation++
+  audio.abandonAudioFocusRequest(focus)
   player?.release()
   player=null
   output?.delete()
