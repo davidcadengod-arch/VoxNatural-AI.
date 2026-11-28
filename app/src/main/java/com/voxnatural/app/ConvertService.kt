@@ -7,42 +7,100 @@ import android.speech.tts.UtteranceProgressListener
 import java.io.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.withLock
 
 class ConvertService:Service(){
  private var tts:TextToSpeech?=null
- @Volatile private var busy=false
  @Volatile private var interrupted=false
- private fun checkActive(){check(!interrupted){"Conversión interrumpida; los fragmentos válidos se conservan"}}
- override fun onTimeout(startId:Int, fgsType:Int){interrupted=true;report("Tiempo de servicio agotado; vuelve a convertir para reanudar");stopSelf()}
  private var lock:PowerManager.WakeLock?=null
+ private lateinit var id:String
+ private lateinit var job:BookConversion
+ private val jobs by lazy { ConversionJobs(this) }
+ private var generated = 0
+ private var generationTime = 0L
+ private val jobLock = Any()
+
  override fun onBind(i:Intent?)=null
- private fun report(s:String){getSharedPreferences("jobs",0).edit().putString("status",s).apply()}
+ private fun checkActive(){ check(!interrupted) }
+ private fun report(stage: ConversionStage, detail: String? = null, completed: Int? = null,
+                    total: Int? = null, remaining: Long? = null) {
+  synchronized(jobLock) {
+   job=job.copy(stage=if(interrupted && stage.active) ConversionStage.STOPPING else stage,
+    detail=detail, completed=completed ?: job.completed, total=total ?: job.total, remainingSeconds=remaining)
+   jobs.write(id,job)
+  }
+ }
+ private fun requestStop() {
+  interrupted=true
+  report(ConversionStage.STOPPING,"Los fragmentos verificados se conservan")
+ }
+ override fun onTimeout(startId:Int, fgsType:Int){
+  if (::id.isInitialized) {
+   requestStop()
+   report(ConversionStage.INTERRUPTED,"Android agotó el tiempo disponible para la conversión")
+  }
+  stopSelf()
+ }
+
  override fun onStartCommand(i:Intent?,flags:Int,startId:Int):Int{
-  if(busy)return START_NOT_STICKY
-  val id=i?.getStringExtra("id")?:return START_NOT_STICKY
-  if(!id.matches(Regex("[a-f0-9-]{36}"))){stopSelf();return START_NOT_STICKY}
-  busy=true
+  if(i?.action==CANCEL) {
+   if (::id.isInitialized && ConversionJobs.activeBook==id && i.getStringExtra("id")==id) requestStop()
+   else if (ConversionJobs.activeBook==null) stopSelf()
+   return START_NOT_STICKY
+  }
+  if(ConversionJobs.activeBook!=null) return START_NOT_STICKY
+  val requested=i?.getStringExtra("id")
+  if(requested==null || !requested.matches(Regex("[a-f0-9-]{36}"))){stopSelf();return START_NOT_STICKY}
+  val folder=File(filesDir,"library/"+requested)
+  if(!File(folder,"text").isFile){stopSelf();return START_NOT_STICKY}
+  val sid=i.getIntExtra("sid",-1)
+  val fragment=i.getIntExtra("fragment",-1)
+  id=requested
+  ConversionJobs.activeBook=id
+  job=BookConversion(sid,ConversionStage.STARTING,0,0,System.currentTimeMillis(),null,null,fragment)
+  report(ConversionStage.STARTING)
   val nm=getSystemService(NotificationManager::class.java)
   nm.createNotificationChannel(NotificationChannel("convert","Conversión de audio",NotificationManager.IMPORTANCE_LOW))
-  startForeground(1,Notification.Builder(this,"convert").setContentTitle("VoxNatural AI").setContentText("Convirtiendo documento").setSmallIcon(android.R.drawable.ic_media_play).build())
+  startForeground(1,Notification.Builder(this,"convert").setContentTitle("VoxNatural AI")
+   .setContentText("Convirtiendo documento").setSmallIcon(android.R.drawable.ic_media_play).build())
   lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"VoxNatural:convert").apply{acquire(6*60*60*1000L)}
-  val folder=File(filesDir,"library/"+id)
-  report("Iniciando motor local")
-  val sid=i?.getIntExtra("sid",-1)?:-1
-  if(sid>=0){Thread{convertNeural(folder,sid,i?.getIntExtra("fragment",-1)?:-1)}.start();return START_NOT_STICKY}
-  tts=TextToSpeech(this){status->
-   if(status!=TextToSpeech.SUCCESS){report("Motor no disponible");stopSelf()}
-   else Thread{convert(folder)}.start()
+  if(sid>=0) Thread { runConversion { synthesisLock.withLock { checkActive(); convertNeural(folder,sid,fragment) } } }.start()
+  else tts=TextToSpeech(this){status->
+   if(status!=TextToSpeech.SUCCESS) runConversion { error("Motor local de Android no disponible") }
+   else Thread{runConversion { synthesisLock.withLock { checkActive(); convert(folder) } }}.start()
   }
   return START_NOT_STICKY
  }
+ private fun runConversion(convert: () -> Unit) {
+  try { convert() }
+  catch(e:Exception) {
+   if(interrupted) report(ConversionStage.INTERRUPTED, "Los fragmentos verificados se conservan")
+   else report(ConversionStage.ERROR, e.message ?: "Error de conversión")
+  } finally {
+   synchronized(jobLock) {
+    if(job.stage.active) report(ConversionStage.INTERRUPTED)
+   }
+   Handler(mainLooper).post { stopSelf(); ConversionJobs.activeBook=null }
+  }
+ }
+ private fun progress(completed: Int, total: Int, started: Long? = null) {
+  if (started != null) {
+   generated++
+   generationTime += SystemClock.elapsedRealtime() - started
+  }
+  val eta = if (generated>=2 && completed<total) (generationTime/generated*(total-completed)+999)/1000 else null
+  report(ConversionStage.GENERATING, completed=completed, total=total, remaining=eta)
+ }
  private fun finishAudio(folder:File,sid:Int){
-  val wav=File(folder,"audio-"+sid+".wav"); val mp3=File(folder,"audio-"+sid+".mp3")
-  report("Codificando MP3")
-  try{mp3.delete();Mp3Encoder.encode(wav,mp3);report("Conversión completada · MP3 y WAV")}catch(e:Throwable){report("WAV listo; MP3 no disponible: "+e.message)}
+  val wav=File(folder,"audio-$sid.wav")
+  val mp3=File(folder,"audio-$sid.mp3")
+  checkActive()
+  report(ConversionStage.ENCODING)
+  val detail=try { Mp3Encoder.encode(wav,mp3); null }
+  catch(e:Exception) { "WAV listo; no se pudo actualizar el MP3: "+e.message }
+  report(ConversionStage.DONE,detail)
  }
  private fun convert(folder:File){
-  try{
    val engine=tts?:error("Motor no disponible")
    val v=engine.voices.filter{it.locale.language=="es" && !it.isNetworkConnectionRequired}.maxByOrNull{it.quality}?:error("Instala una voz española sin conexión en Ajustes de síntesis de voz")
    require(engine.setVoice(v)==TextToSpeech.SUCCESS){"No se pudo seleccionar la voz"}
@@ -60,12 +118,13 @@ class ConvertService:Service(){
    val signature=File(parts,"signature")
    val key=v.name+"|"+java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}+"|"+limit
    if(!signature.isFile || signature.readText()!=key){parts.listFiles()?.forEach{it.delete()};signature.writeText(key)}
+   progress(0,chunks.size)
    for((index,chunk) in chunks.withIndex()){
     checkActive()
-    report("Fragmento "+(index+1)+" de "+chunks.size)
     val file=File(parts,index.toString()+".wav")
     val completed=File(parts,index.toString()+".done")
-    if(completed.isFile && validNeuralWav(file))continue
+    if(completed.isFile && validNeuralWav(file)){progress(index+1,chunks.size);continue}
+    val started=SystemClock.elapsedRealtime()
     completed.delete()
     file.delete()
     val latch=CountDownLatch(1);var ok=false
@@ -77,43 +136,42 @@ class ConvertService:Service(){
     require(engine.synthesizeToFile(chunk,Bundle(),file,index.toString())==TextToSpeech.SUCCESS){"No se pudo iniciar síntesis"}
     require(latch.await(10,TimeUnit.MINUTES)&&ok && file.length()>44){"Error de síntesis"}
     completed.writeText("ok")
+    progress(index+1,chunks.size,started)
    }
    checkActive()
+   report(ConversionStage.JOINING)
    merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio--1.wav"))
-   parts.deleteRecursively()
    finishAudio(folder,-1)
-  }catch(e:Exception){report("Error: "+e.message)}
-  finally{stopSelf()}
+   if(!interrupted) parts.deleteRecursively()
  }
  private fun convertNeural(folder:File,sid:Int,fragment:Int){
-  try{
    val text=Pronunciation(this).apply(File(folder,"text").readText())
    val (chunks, pauses)=segmentNeuralText(text)
-   val cacheVersion=if(USES_ESPEAK_DATA) "v7" else "unam-v1"
-   val parts=File(folder,"neural-parts-"+sid+"-"+cacheVersion).apply{mkdirs()}
+   val parts=neuralParts(folder,sid).apply{mkdirs()}
    val signature=File(parts,"signature")
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
    val key=ConversionIdentity.key(text,reference)
    if(!signature.isFile || signature.readText()!=key){parts.listFiles()?.forEach{it.delete()};signature.writeText(key)}
    File(parts,"chunks.json").writeText(org.json.JSONArray(chunks).toString())
-   if(fragment>=0){require(fragment in chunks.indices){"Fragmento inexistente"};require(chunks.indices.all{File(parts,it.toString()+".done").isFile && validNeuralWav(File(parts,it.toString()+".wav"))}){"Primero completa la conversión con la configuración actual"};File(parts,fragment.toString()+".done").delete()}
+   if(fragment>=0){require(fragment in chunks.indices){"Fragmento inexistente"};require(chunks.indices.filter{it!=fragment}.all{File(parts,it.toString()+".done").isFile && validNeuralWav(File(parts,it.toString()+".wav"))}){"Primero completa la conversión con la configuración actual"};File(parts,fragment.toString()+".done").delete()}
    NeuralVoice(this,sid).use{voice->
+    progress(0,chunks.size)
     for((index,chunk) in chunks.withIndex()){
      checkActive()
-     report((when(sid){100->"Piper: ";in 200..209->"Supertonic: ";300->"PocketTTS: ";else->"Kokoro: "})+(index+1)+" de "+chunks.size)
      val f=File(parts,index.toString()+".wav")
      val done=File(parts,index.toString()+".done")
-     if(done.isFile && validNeuralWav(f))continue
+     if(done.isFile && validNeuralWav(f)){progress(index+1,chunks.size);continue}
+     val started=SystemClock.elapsedRealtime()
      done.delete();f.delete()
      voice.generate(chunk,f,reference?.first,reference?.second?:0)
      require(validNeuralWav(f)){"Fragmento WAV inválido"};done.writeText("ok")
+     progress(index+1,chunks.size,started)
     }
    }
    checkActive()
+   report(ConversionStage.JOINING)
    merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),pauses)
    finishAudio(folder,sid)
-  }catch(e:Throwable){report("Error neuronal: "+e.message)}
-  finally{stopSelf()}
  }
  private fun merge(files:List<File>,out:File,pauses:List<Int> = emptyList()){
   val tmp=File(out.parentFile,"audio.tmp")
@@ -137,7 +195,7 @@ class ConvertService:Service(){
       if(format==null)format=a else require(format!!.contentEquals(a)){"Formatos diferentes"};localFormat=true
      }else if(type=="data"){
       require(localFormat && n>0 && n%2==0L && total+n<=0xffffffffL-36);val buf=ByteArray(65536);var left=n
-      while(left>0){val count=minOf(left,buf.size.toLong()).toInt();src.readFully(buf,0,count);dst.write(buf,0,count);left-=count}
+      while(left>0){checkActive();val count=minOf(left,buf.size.toLong()).toInt();src.readFully(buf,0,count);dst.write(buf,0,count);left-=count}
       total+=n;found=true
      };src.seek(next)
     };require(found)
@@ -155,5 +213,6 @@ class ConvertService:Service(){
   checkActive()
   require(tmp.renameTo(out)){"No se pudo guardar WAV"}
  }
+ companion object { internal const val CANCEL = "com.voxnatural.app.conversion.CANCEL" }
  override fun onDestroy(){interrupted=true;tts?.shutdown();if(lock?.isHeld==true)lock?.release();super.onDestroy()}
 }

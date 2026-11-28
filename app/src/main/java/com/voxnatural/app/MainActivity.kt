@@ -1,32 +1,912 @@
 package com.voxnatural.app
+
 import android.app.Activity
-import android.os.Bundle
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
+import android.media.MediaMetadataRetriever
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
 import android.widget.*
-import android.view.ViewGroup
-import java.io.File
-import java.util.UUID
+import androidx.core.view.ViewCompat
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+ private enum class Page(val title: String, val icon: String) {
+  LIBRARY("Biblioteca", "▤"), PLAYER("Reproductor", "▷"), VOICES("Voces", "◉"), SETTINGS("Ajustes", "⚙")
+ }
+ private enum class Filter(val label: String) {
+  ALL("Todos"), DOCUMENTS("Documentos"), AUDIO("Audiolibros"), PENDING("Pendientes"), FAVORITES("Favoritos")
+ }
+ private val prefs by lazy { getPreferences(MODE_PRIVATE) }
+ private val docs by lazy { File(filesDir, "library").apply { mkdirs() } }
+ private val jobs by lazy { ConversionJobs(this) }
+ private val refresh = Handler(Looper.getMainLooper())
+ private val work = Executors.newSingleThreadExecutor()
+ private lateinit var palette: BookPalette
  private lateinit var root: LinearLayout
- private lateinit var shell: LinearLayout
  private lateinit var nav: LinearLayout
- private var dark=false
- private fun ink()=Color.parseColor(if(dark)"#F5F1E8" else "#282723")
- private fun paper()=Color.parseColor(if(dark)"#282723" else "#F5F1E8")
- private fun sand()=Color.parseColor(if(dark)"#393630" else "#E5DDD0")
- private val burgundy=Color.parseColor("#743B45")
- private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
- private val sleepAction=Runnable{try{player?.pause();updateMini();savePlayback()}catch(_:Exception){}}
- private var player: android.media.MediaPlayer?=null
- private var playingFile:File?=null
- private lateinit var mini:LinearLayout
- private lateinit var miniTitle:TextView
- private lateinit var miniToggle:Button
- private fun titleOf(f:File)=File(f,"title").takeIf{it.isFile}?.readText()?.takeIf{it.isNotBlank()}?:File(f,"name").readText().substringBeforeLast(".")
- private fun authorOf(f:File)=File(f,"author").takeIf{it.isFile}?.readText()?.takeIf{it.isNotBlank()}?:"Autor desconocido"
+ private lateinit var scroll: ScrollView
+ private lateinit var mini: LinearLayout
+ private lateinit var miniTitle: TextView
+ private lateinit var miniTime: TextView
+ private lateinit var miniProgress: ProgressBar
+ private lateinit var miniToggle: Button
+ private lateinit var miniCover: FrameLayout
+ private var miniBook: File? = null
+ private lateinit var library: LinearLayout
+ private var playback: PlaybackService? = null
+ private var bound = false
+ private var page = Page.LIBRARY
+ private var returnPage = Page.LIBRARY
+ private var wide = false
+ private var selected: File? = null
+ private var exportFile: File? = null
+ private var filter = Filter.ALL
+ private var search = ""
+ private var libraryScroll = 0
+ private var libraryVersion = ""
+ private var voiceStatus: TextView? = null
+ private var selectorStatus: TextView? = null
+ private var playerBinding: PlayerBinding? = null
+ private val durationCache = mutableMapOf<String, Pair<Long, Int>>()
+ private val durationLoading = mutableSetOf<String>()
+ private val jobLabels = mutableMapOf<String, TextView>()
+ private val preview by lazy { VoicePreview(this, { playback?.playing != true && playback?.loading != true }, ::updatePreview) }
+ private val connection = object : ServiceConnection {
+  override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+   playback = (binder as PlaybackService.Connection).playback
+   playback?.restore()
+   if (page == Page.PLAYER) showPage(Page.PLAYER)
+   updatePlayback()
+  }
+  override fun onServiceDisconnected(name: ComponentName) { playback = null; updatePlayback() }
+ }
+ private val ticker = object : Runnable {
+  override fun run() {
+   updatePlayback()
+   if (page == Page.LIBRARY) {
+    val current = libraryFingerprint()
+    if (current != libraryVersion) render()
+    updateJobLabels()
+   }
+   refresh.postDelayed(this, 1000)
+  }
+ }
+
+ override fun onCreate(savedInstanceState: Bundle?) {
+  super.onCreate(savedInstanceState)
+  PDFBoxResourceLoader.init(applicationContext)
+  val dark = when (prefs.getString("appearance", if (prefs.contains("dark")) {
+   if (prefs.getBoolean("dark", false)) "dark" else "light"
+  } else "system")) {
+   "dark" -> true
+   "light" -> false
+   else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+  }
+  setTheme(if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
+  palette = BookPalette.forMode(dark)
+  wide = resources.configuration.screenWidthDp >= 680 &&
+   resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  selected = (savedInstanceState?.getString("selectedId") ?: prefs.getString("selectedBook", null))
+   ?.let { File(docs, it) }?.takeIf { File(it, "name").isFile }
+  exportFile = savedInstanceState?.getString("exportPath")?.let(::File)
+  page = savedInstanceState?.getString("page")?.let(Page::valueOf) ?: Page.LIBRARY
+  returnPage = savedInstanceState?.getString("returnPage")?.let(Page::valueOf) ?: Page.LIBRARY
+  libraryScroll = savedInstanceState?.getInt("libraryScroll") ?: 0
+  search = savedInstanceState?.getString("search").orEmpty()
+  filter = savedInstanceState?.getString("filter")?.let(Filter::valueOf) ?: Filter.ALL
+
+  val outer = row().apply { orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setBackgroundColor(paper()) }
+  nav = if (wide) column() else row()
+  nav.setBackgroundColor(sand())
+  nav.setPadding(dp(if (wide) 12 else 6), dp(4), dp(if (wide) 12 else 6), dp(4))
+  if (wide) outer.addView(nav, LinearLayout.LayoutParams(dp(142), -1))
+  val content = column()
+  outer.addView(content, if (wide) LinearLayout.LayoutParams(0, -1, 1f) else LinearLayout.LayoutParams(-1, 0, 1f))
+  root = column().apply { setPadding(dp(22), dp(14), dp(22), dp(20)) }
+  scroll = ScrollView(this).apply { isFillViewport = true; addView(root); clipToPadding = false }
+  content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+  createMini(content)
+  if (!wide) outer.addView(nav, LinearLayout.LayoutParams(-1, -2))
+  for (section in Page.entries) {
+   val tab = TextView(this).apply {
+    minHeight = dp(54)
+    gravity = Gravity.CENTER
+    textSize = 12f
+    text = "${section.icon}\n${section.title}"
+    isClickable = true
+    isFocusable = true
+    setOnClickListener { if (section != page) showPage(section) }
+   }
+   nav.addView(tab, if (wide) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0,-2,1f))
+  }
+  setContentView(outer)
+  applyBookInsets(outer, dark)
+  showPage(if (intent.getBooleanExtra("openPlayer", false)) Page.PLAYER else page)
+  if (android.os.Build.VERSION.SDK_INT >= 33 &&
+   checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+   !prefs.getBoolean("notificationPrompted", false)) {
+   prefs.edit().putBoolean("notificationPrompted", true).apply()
+   requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 99)
+  }
+ }
+
+ override fun onNewIntent(intent: Intent) {
+  super.onNewIntent(intent)
+  if (intent.getBooleanExtra("openPlayer", false)) showPage(Page.PLAYER)
+ }
+ override fun onSaveInstanceState(out: Bundle) {
+  super.onSaveInstanceState(out)
+  out.putString("exportPath", exportFile?.absolutePath)
+  out.putString("selectedId", selected?.name)
+  out.putString("page", page.name)
+  out.putString("returnPage", returnPage.name)
+  out.putInt("libraryScroll", if (page == Page.LIBRARY) scroll.scrollY else libraryScroll)
+  out.putString("search", search)
+  out.putString("filter", filter.name)
+ }
+ override fun onStart() {
+  super.onStart()
+  bound = bindService(Intent(this, PlaybackService::class.java), connection, Context.BIND_AUTO_CREATE)
+ }
+ override fun onResume() { super.onResume(); refresh.post(ticker) }
+ override fun onPause() {
+  preview.stop()
+  playback?.save()
+  refresh.removeCallbacks(ticker)
+  super.onPause()
+ }
+ override fun onStop() {
+  if (bound) unbindService(connection)
+  bound = false
+  playback = null
+  super.onStop()
+ }
+ override fun onDestroy() {
+  work.shutdown()
+  super.onDestroy()
+ }
+ @Deprecated("Preserves navigation for Android versions below 33")
+ override fun onBackPressed() {
+  if (page == Page.PLAYER) showPage(returnPage)
+  else if (page != Page.LIBRARY) showPage(Page.LIBRARY)
+  else super.onBackPressed()
+ }
+
+ private fun showPage(target: Page) {
+  if (page == Page.LIBRARY && target != Page.LIBRARY) libraryScroll = scroll.scrollY
+  if (target == Page.PLAYER && page != Page.PLAYER) returnPage = page
+  if (page == Page.VOICES && target != Page.VOICES) preview.stop()
+  page = target
+  playerBinding = null
+  voiceStatus = null
+  jobLabels.clear()
+  root.removeAllViews()
+  Page.entries.forEachIndexed { index, item ->
+   (nav.getChildAt(index) as TextView).apply {
+    isSelected = item == page
+    setTextColor(if (isSelected) palette.accent else palette.muted)
+    background = if (isSelected) rounded(palette.background, 16f) else null
+   }
+  }
+  when (page) {
+   Page.LIBRARY -> libraryPage()
+   Page.PLAYER -> playerPage()
+   Page.VOICES -> voicesPage()
+   Page.SETTINGS -> settingsPage()
+  }
+  val targetScroll = if (page == Page.LIBRARY) libraryScroll else 0
+  scroll.post { if (page == target) scroll.scrollTo(0,targetScroll) }
+  if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+   root.animate().cancel()
+   root.alpha=.90f
+   root.animate().alpha(1f).setDuration(150).start()
+  }
+  updatePlayback()
+ }
+
+ private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
+ private fun ink() = palette.ink
+ private fun paper() = palette.background
+ private fun sand() = palette.surface
+ private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+ private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+ private fun section(parent: LinearLayout): LinearLayout = column().apply {
+  background = rounded(sand(), 20f, palette.border)
+  setPadding(dp(16),dp(13),dp(16),dp(13))
+  parent.addView(this, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
+ }
+ private fun heading(parent: LinearLayout, text: String, subtitle: String? = null) {
+  ViewCompat.setAccessibilityHeading(label(parent,text,36),true)
+  subtitle?.let { label(parent,it,15) }
+ }
+ private fun label(parent: LinearLayout, text: String, size: Int) = TextView(this).apply {
+  this.text = text
+  textSize = size.toFloat()
+  setTextColor(if(size<16) palette.muted else ink())
+  if(size>=23) typeface=Typeface.create("serif", Typeface.NORMAL)
+  setPadding(0,dp(if(size>=23) 4 else 2),0,dp(if(size>=23) 7 else 3))
+  parent.addView(this)
+ }
+ private fun button(parent: LinearLayout, text: String, action: () -> Unit): Button =
+  actionButton(parent,text,true,action)
+ private fun actionButton(parent: LinearLayout, text: String, filled: Boolean = false,
+                          action: () -> Unit): Button = Button(this).apply {
+  this.text = text
+  isAllCaps = false
+  textSize = 14f
+  minHeight = dp(48)
+  minimumHeight = dp(48)
+  minWidth = dp(48)
+  minimumWidth = dp(48)
+  stateListAnimator = null
+  setPadding(dp(10),dp(5),dp(10),dp(5))
+  backgroundTintList = null
+  background = android.graphics.drawable.RippleDrawable(
+   ColorStateList.valueOf((palette.accent and 0x00ffffff) or 0x22000000),
+   rounded(if(filled) palette.accent else palette.surface,14f, if(filled) null else palette.border),null)
+  setTextColor(if(filled) palette.onAccent else palette.ink)
+  setOnClickListener { action() }
+  val horizontal = parent.orientation == LinearLayout.HORIZONTAL
+  parent.addView(this, LinearLayout.LayoutParams(if(horizontal) 0 else -1,-2,if(horizontal) 1f else 0f)
+   .apply { if(horizontal) marginEnd=dp(4) else topMargin=dp(4) })
+ }
+ private fun progress(parent: LinearLayout, max: Int = 100) = ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
+  this.max=max
+  progressTintList=ColorStateList.valueOf(palette.accent)
+  progressBackgroundTintList=ColorStateList.valueOf(palette.border)
+  parent.addView(this,LinearLayout.LayoutParams(-1,dp(9)))
+ }
+ private fun toast(text: String) { Toast.makeText(this,text,Toast.LENGTH_LONG).show() }
+ private fun titleOf(folder: File) = libraryBook(folder)?.title ?: "Documento"
+ private fun authorOf(folder: File) = libraryBook(folder)?.author ?: "Autor desconocido"
+ private fun selectBook(folder: File) {
+  selected = folder
+  prefs.edit().putString("selectedBook",folder.name).apply()
+ }
+
+ private fun cover(book: LibraryBook, width: Int, height: Int): View {
+  val file = File(book.folder,"cover.png")
+  val bitmap = if (file.isFile) android.graphics.BitmapFactory.decodeFile(file.path) else null
+  val bg = rounded(palette.accent, 13f)
+  return if(bitmap!=null) ImageView(this).apply {
+   background = bg; clipToOutline=true; scaleType=ImageView.ScaleType.CENTER_CROP
+   setImageBitmap(bitmap)
+   layoutParams=LinearLayout.LayoutParams(dp(width),dp(height))
+   importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+  } else TextView(this).apply {
+   text=book.title.take(72)
+   maxLines=4
+   ellipsize=TextUtils.TruncateAt.END
+   textSize=if(width<72) 11f else if(width<120) 15f else 24f
+   gravity=Gravity.CENTER
+   typeface=Typeface.SERIF
+   setTextColor(palette.onAccent)
+   background=bg
+   setPadding(dp(6),dp(5),dp(6),dp(5))
+   layoutParams=LinearLayout.LayoutParams(dp(width),dp(height))
+   importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+  }
+ }
+
+ private fun libraryPage() {
+  heading(root,"Mi biblioteca","VoxNatural AI")
+  val commands=row().also(root::addView)
+  button(commands,"＋ Importar",::pickDocument)
+  actionButton(commands,if(prefs.getBoolean("grid",false)) "Vista de lista" else "Vista de cuadrícula") {
+   prefs.edit().putBoolean("grid",!prefs.getBoolean("grid",false)).apply();showPage(Page.LIBRARY)
+  }
+  val query=EditText(this).apply {
+   hint="Buscar por título o autor"
+   setSingleLine()
+   setTextColor(ink());setHintTextColor(palette.muted)
+   background=rounded(sand(),14f,palette.border)
+   setPadding(dp(14),dp(10),dp(14),dp(10))
+   minHeight=dp(48)
+   setText(search)
+  }
+  root.addView(query,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12);bottomMargin=dp(6) })
+  query.addTextChangedListener(object : TextWatcher {
+   override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+   override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { search=s.toString();render() }
+   override fun afterTextChanged(s:Editable?) {}
+  })
+  val options=row().also(root::addView)
+  actionButton(options,"Filtro · ${filter.label}") {
+   AlertDialog.Builder(this).setTitle("Filtrar biblioteca")
+    .setItems(Filter.entries.map { it.label }.toTypedArray()) { _, n -> filter=Filter.entries[n];showPage(Page.LIBRARY) }.show()
+  }
+  val orders=arrayOf("Más recientes","Título","Autor")
+  val order=prefs.getInt("bookOrder",0).coerceIn(0,orders.lastIndex)
+  actionButton(options,orders[order]) {
+   AlertDialog.Builder(this).setTitle("Ordenar por").setSingleChoiceItems(orders,order) { dialog,n ->
+    prefs.edit().putInt("bookOrder",n).apply();dialog.dismiss();showPage(Page.LIBRARY)
+   }.show()
+  }
+  library=column().apply { setPadding(0,dp(10),0,0) }
+  root.addView(library)
+  render()
+ }
+ private fun pickDocument() {
+  startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+   type="*/*";addCategory(Intent.CATEGORY_OPENABLE)
+   putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document","text/plain"))
+  },10)
+ }
+ private fun favorite(book: LibraryBook) = prefs.getBoolean("favorite:${book.id}",false)
+ private fun render() {
+  if(page!=Page.LIBRARY || !::library.isInitialized) return
+  jobLabels.clear()
+  library.removeAllViews()
+  val all=booksIn(docs)
+  val books=all.filter { book ->
+   val matches=search.isBlank() || book.title.contains(search.trim(),true) ||
+    book.author.contains(search.trim(),true) || book.filename.contains(search.trim(),true)
+   val category=when(filter) {
+    Filter.ALL -> true
+    Filter.DOCUMENTS -> book.format in setOf("PDF","DOCX","TXT")
+    Filter.AUDIO -> book.recordings.isNotEmpty()
+    Filter.PENDING -> book.recordings.isEmpty() || jobs.read(book.id)?.stage in
+     setOf(ConversionStage.ERROR,ConversionStage.INTERRUPTED)
+    Filter.FAVORITES -> favorite(book)
+   }
+   matches && category
+  }.let { list -> when(prefs.getInt("bookOrder",0)) {
+   1 -> list.sortedBy { it.title.lowercase(Locale.ROOT) }
+   2 -> list.sortedBy { it.author.lowercase(Locale.ROOT) }
+   else -> list
+  } }
+  if(books.isEmpty()) {
+   section(library).also {
+    heading(it,if(all.isEmpty()) "Tu biblioteca está vacía" else "Sin coincidencias",
+     if(all.isEmpty()) "Importa un PDF, DOCX o TXT para empezar a leer o crear un audiolibro." else "Prueba otro título o filtro.")
+   }
+  }
+  val grid=prefs.getBoolean("grid",false) && resources.configuration.screenWidthDp >= 540
+  if(grid) {
+   for(pair in books.chunked(2)) {
+    val tiles=row().apply { gravity=Gravity.TOP }.also(library::addView)
+    for(book in pair) {
+     val slot=column()
+     tiles.addView(slot,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
+     bookCard(slot,book)
+    }
+    if(pair.size==1) tiles.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
+   }
+  } else books.forEach { bookCard(library,it) }
+  libraryVersion=libraryFingerprint()
+  updateJobLabels()
+ }
+ private fun libraryFingerprint()=booksIn(docs).joinToString("|") { book ->
+  val job=jobs.read(book.id)
+  "${book.id}:${job?.stage}:${job?.completed}:${job?.total}:${book.recordings.joinToString { it.playable.lastModified().toString() }}"
+ }
+
+ private fun bookCard(parent: LinearLayout, book: LibraryBook) {
+  val card=section(parent)
+  if(selected==book.folder) card.background=card.rounded(sand(),20f,palette.accent)
+  card.elevation=dp(1).toFloat()
+  val head=row().apply { gravity=Gravity.TOP }.also(card::addView)
+  head.addView(cover(book,73,103))
+  val info=column()
+  head.addView(info,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(12) })
+  label(info,book.title,24).apply { maxLines=2;ellipsize=TextUtils.TruncateAt.END }
+  label(info,book.author,14)
+  val date=DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(book.importedAt))
+  val pages=prefs.getInt("pages:${book.id}",0).takeIf { it>0 }?.let { " · $it páginas" }.orEmpty()
+  label(info,"${book.format}$pages · $date",12)
+  if(selected==book.folder || favorite(book)) label(info,
+   listOfNotNull("Seleccionado".takeIf { selected==book.folder },"Favorito".takeIf { favorite(book) }).joinToString(" · "),12)
+  val menu=TextView(this).apply {
+   text="⋮";textSize=25f;gravity=Gravity.CENTER;setTextColor(ink())
+   contentDescription="Opciones de ${book.title}";isFocusable=true;setOnClickListener { bookMenu(book) }
+  }
+  head.addView(menu,LinearLayout.LayoutParams(dp(48),dp(48)))
+  val recording=book.recordings.firstOrNull()
+  val job=jobs.read(book.id)
+  val listening=recording?.let(::preferredFile)
+  if(recording!=null && listening!=null) {
+   val duration=durationFor(listening)
+   val position=playbackPosition(listening)
+   label(card,"Audiolibro listo",14).setTextColor(palette.success)
+   label(card,listOfNotNull(recording.label,duration.takeIf { it>0 }?.let(::time),
+    recording.files.joinToString(" / ") { it.extension.uppercase(Locale.ROOT) }).joinToString(" · "),13)
+   if(duration>0 && position>0) {
+    progress(card,duration).progress=position.coerceAtMost(duration)
+    label(card,"${time(position)} de ${time(duration)}",13)
+   }
+  } else if(job==null) label(card,"Documento disponible",14)
+  label(card,readingProgress(book.folder),13)
+  if(job!=null && (job.stage!=ConversionStage.DONE || job.detail!=null)) {
+   jobLabels[book.id]=label(card,"",13)
+   if(job.stage.active) job.percent?.let { progress(card).progress=it }
+  }
+  val controls=row().also(card::addView)
+  actionButton(controls,"Leer") { selectBook(book.folder);readBook(book.folder) }
+  when {
+   job?.stage?.active==true -> actionButton(controls,if(job.stage==ConversionStage.ENCODING) "Finalizando" else "Cancelar") {
+    if(job.stage!=ConversionStage.ENCODING) confirmCancel(book)
+   }.isEnabled=job.stage !in setOf(ConversionStage.ENCODING,ConversionStage.STOPPING)
+   job?.stage==ConversionStage.INTERRUPTED -> button(controls,"Reanudar conversión") { startConversion(book,job.voice,job.fragment) }
+   job?.stage==ConversionStage.ERROR -> button(controls,"Reintentar") { startConversion(book,job.voice,job.fragment) }
+   listening!=null -> button(controls,if(playbackPosition(listening)>0) "Continuar escuchando" else "Escuchar") { playAudio(listening) }
+   else -> button(controls,"Convertir") { selectBook(book.folder);chooseVoice(book) }
+  }
+ }
+ private fun updateJobLabels() {
+  for ((id,label) in jobLabels) {
+   val job=jobs.read(id) ?: continue
+   val elapsed=(System.currentTimeMillis()-job.startedAt).coerceAtLeast(0)
+   label.text=listOfNotNull(job.stage.label,narrator(job.voice)?.label,
+    job.percent?.let { "$it% · ${job.completed}/${job.total} fragmentos" },
+    time(elapsed).takeIf { job.stage.active },
+    job.remainingSeconds?.let { "Estimado ${time(it*1000)}" },
+    job.detail).joinToString(" · ")
+  }
+ }
+ private fun confirmCancel(book: LibraryBook) {
+  AlertDialog.Builder(this).setTitle("¿Interrumpir la conversión?")
+   .setMessage("Podrás reanudar con los fragmentos ya verificados. El motor puede necesitar terminar el fragmento actual.")
+   .setPositiveButton("Interrumpir") { _,_ ->
+    startService(Intent(this,ConvertService::class.java).setAction(ConvertService.CANCEL).putExtra("id",book.id))
+   }.setNegativeButton("Seguir",null).show()
+ }
+ private fun bookMenu(book: LibraryBook) {
+  val actions=linkedMapOf<String,()->Unit>(
+   "Seleccionar" to { selectBook(book.folder);render() },
+   "Editar título y autor" to { editBook(book.folder) },
+   (if(favorite(book)) "Quitar de favoritos" else "Añadir a favoritos") to {
+    prefs.edit().putBoolean("favorite:${book.id}",!favorite(book)).apply();render()
+   },
+   "Convertir con otra voz" to { selectBook(book.folder);chooseVoice(book) },
+   "Regenerar fragmento" to { chooseRegeneration(book) }
+  )
+  if(book.recordings.isNotEmpty()) {
+   actions["Escuchar otra grabación"]={ chooseRecording(book) }
+   actions["Exportar WAV o MP3"]={ exportChoices(book) }
+  }
+  actions["Eliminar documento"]={ confirmDelete(book) }
+  val entries=actions.entries.toList()
+  AlertDialog.Builder(this).setTitle(book.title).setItems(entries.map { it.key }.toTypedArray()) { _, index ->
+   entries[index].value()
+  }.show()
+ }
+ private fun confirmDelete(book: LibraryBook) {
+  if(ConversionJobs.activeBook==book.id) { toast("Interrumpe primero la conversión");return }
+  AlertDialog.Builder(this).setTitle("¿Eliminar «${book.title}»?")
+   .setMessage("Se eliminarán el documento, los audios y los fragmentos guardados de este libro.")
+   .setPositiveButton("Eliminar") { _,_ ->
+    if(ConversionJobs.activeBook==book.id) { toast("Conversión en curso");return@setPositiveButton }
+    if(playback?.file?.parentFile==book.folder) playback?.closeBook()
+    if(selected==book.folder) {
+     selected=null;prefs.edit().remove("selectedBook").apply()
+    }
+    val tombstone=File(cacheDir,"removed-${book.id}")
+    if(book.folder.renameTo(tombstone)) {
+     render()
+     Thread { tombstone.deleteRecursively() }.start()
+    } else toast("No se pudo eliminar el documento")
+   }.setNegativeButton("Cancelar",null).show()
+ }
+ private fun preferredFile(recording: BookAudio):File =
+  recording.files.maxByOrNull { playbackPosition(it) } ?: recording.playable
+ private fun playbackPosition(file: File):Int =
+  if(playback?.file==file && (playback?.duration ?: 0)>0) playback?.position ?: 0
+  else prefs.getInt(PlaybackService.positionKey(file),0)
+ private fun durationFor(file: File): Int {
+  val stamp=file.lastModified()
+  val key=file.absolutePath
+  durationCache[key]?.takeIf { it.first==stamp }?.let { return it.second }
+  if(durationLoading.add(key)) work.execute {
+   val value=runCatching { val reader=MediaMetadataRetriever()
+    try {
+     reader.setDataSource(key)
+     reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0
+    } finally { reader.release() } }.getOrDefault(0)
+   refresh.post {
+    durationLoading.remove(key)
+    durationCache[key]=stamp to value
+    if(!isDestroyed) render()
+   }
+  }
+  return 0
+ }
+ private fun chooseRecording(book: LibraryBook) {
+  val options=book.recordings.flatMap { audio -> audio.files.map { "${audio.label} · ${it.extension.uppercase()}" to it } }
+  AlertDialog.Builder(this).setTitle("Grabaciones").setItems(options.map { it.first }.toTypedArray()) { _,index ->
+   playAudio(options[index].second)
+  }.show()
+ }
+ private fun exportChoices(book: LibraryBook) {
+  val options=book.recordings.flatMap { audio -> audio.files.map { "${audio.label} · ${it.extension.uppercase()}" to it } }
+  AlertDialog.Builder(this).setTitle("Exportar audio").setItems(options.map { it.first }.toTypedArray()) { _,index ->
+   val (label,file)=options[index]
+   exportFile=file
+   startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+    type=if(file.extension=="mp3") "audio/mpeg" else "audio/wav"
+    addCategory(Intent.CATEGORY_OPENABLE)
+    putExtra(Intent.EXTRA_TITLE,"${book.title} · $label.${file.extension}")
+   },11)
+  }.show()
+ }
+
+ private fun playAudio(file: File) {
+  preview.stop()
+  Intent(this,PlaybackService::class.java).setAction(PlaybackService.OPEN)
+   .putExtra("path",file.absolutePath).also(::startForegroundService)
+  showPage(Page.PLAYER)
+ }
+ private fun toggleAudio() {
+  preview.stop()
+  val service=playback ?: return
+  if(service.playing || service.loading) service.pause()
+  else if(service.file!=null) startService(Intent(this,PlaybackService::class.java).setAction(PlaybackService.PLAY))
+  updatePlayback()
+ }
+ private fun createMini(parent: LinearLayout) {
+  mini=row().apply {
+   background=rounded(sand(),16f,palette.border)
+   setPadding(dp(8),dp(5),dp(6),dp(5))
+   visibility=View.GONE
+  }
+  parent.addView(mini,LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(10),dp(3),dp(10),dp(3)) })
+  miniCover=FrameLayout(this)
+  mini.addView(miniCover,LinearLayout.LayoutParams(dp(34),dp(45)))
+  val body=column().apply {
+   setPadding(dp(8),0,dp(5),0)
+   minimumHeight=dp(48)
+   gravity=Gravity.CENTER_VERTICAL
+   isFocusable=true
+   setOnClickListener { showPage(Page.PLAYER) }
+  }
+  mini.addView(body,LinearLayout.LayoutParams(0,-2,1f))
+  miniTitle=label(body,"",15).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END }
+  miniTime=label(body,"",12)
+  miniProgress=progress(body)
+  miniToggle=button(mini,"▶",::toggleAudio)
+  miniToggle.layoutParams=LinearLayout.LayoutParams(dp(52),dp(48))
+  actionButton(mini,"⌃") { showPage(Page.PLAYER) }.apply {
+   contentDescription="Expandir reproductor";layoutParams=LinearLayout.LayoutParams(dp(48),dp(48))
+  }
+ }
+ private data class PlayerBinding(
+  val file: File, val times: TextView, val seek: SeekBar, val main: Button,
+  val rate: Button, val issue: TextView, var dragging: Boolean=false
+ )
+
+ private fun playerPage() {
+  actionButton(root,"⌄  Minimizar reproductor") { showPage(returnPage) }
+  val file=playback?.file
+  val book=file?.parentFile?.let(::libraryBook)
+  if(file==null || book==null) {
+   heading(root,"Reproductor","Elige un audiolibro de tu biblioteca.")
+   button(root,"Ir a la biblioteca") { showPage(Page.LIBRARY) }
+   return
+  }
+  val display=section(root).apply { gravity=Gravity.CENTER_HORIZONTAL }
+  display.addView(cover(book,if(wide) 144 else 172,if(wide) 178 else 200))
+  label(display,book.title,30).gravity=Gravity.CENTER
+  label(display,book.author,15).gravity=Gravity.CENTER
+  val recording=book.recordings.find { file in it.files }
+  label(display,recording?.label ?: "Grabación anterior",14).gravity=Gravity.CENTER
+  val controls=section(root)
+  val times=label(controls,"",15).apply { gravity=Gravity.CENTER }
+  val seek=SeekBar(this).apply {
+   contentDescription="Posición de reproducción"
+   progressTintList=ColorStateList.valueOf(palette.accent)
+   thumbTintList=ColorStateList.valueOf(palette.accent)
+   minimumHeight=dp(48)
+  }
+  controls.addView(seek,LinearLayout.LayoutParams(-1,-2))
+  val transport=row().also(controls::addView)
+  actionButton(transport,"↶ 15 s") { playback?.let { it.seek(it.position-15000) };updatePlayback() }
+   .contentDescription="Retroceder 15 segundos"
+  val main=button(transport,"Reproducir",::toggleAudio)
+  actionButton(transport,"30 s ↷") { playback?.let { it.seek(it.position+30000) };updatePlayback() }
+   .contentDescription="Avanzar 30 segundos"
+  val tools=row().also(controls::addView)
+  val rate=actionButton(tools,"Velocidad",false,::playbackSpeed)
+  actionButton(tools,"Temporizador",false,::playbackTimer)
+  val actions=row().also(controls::addView)
+  actionButton(actions,"Marcadores") { bookmarks(file) }
+  actionButton(actions,"Exportar") { exportChoices(book) }
+  val issue=label(controls,"",14)
+  val binding=PlayerBinding(file,times,seek,main,rate,issue)
+  playerBinding=binding
+  seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+   override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean) {
+    if(fromUser) times.text=playerTimes(value,playback?.duration ?: 0)
+   }
+   override fun onStartTrackingTouch(bar:SeekBar?) { binding.dragging=true }
+   override fun onStopTrackingTouch(bar:SeekBar?) { binding.dragging=false;playback?.seek(seek.progress) }
+  })
+ }
+ private fun updatePlayback() {
+  if(!::mini.isInitialized) return
+  val service=playback
+  val file=service?.file
+  val folder=file?.parentFile
+  mini.visibility=if(file!=null && page!=Page.PLAYER) View.VISIBLE else View.GONE
+  if(folder!=miniBook) {
+   miniBook=folder
+   miniCover.removeAllViews()
+   folder?.let(::libraryBook)?.let { book -> miniCover.addView(cover(book,34,45)) }
+  }
+  val duration=service?.duration ?: 0
+  val position=service?.position ?: 0
+  val playing=service?.playing==true
+  val loading=service?.loading==true
+  if((playing || loading) && preview.state in setOf("Preparando motor","Generando muestra","Reproduciendo","Pausado")) preview.stop()
+  miniTitle.text=folder?.let(::titleOf).orEmpty()
+  miniTime.text=if(duration>0) "${time(position)} / ${time(duration)}" else service?.error ?: "Abriendo audio…"
+  miniProgress.max=duration.coerceAtLeast(1)
+  miniProgress.progress=position
+  miniToggle.text=if(playing || loading) "Ⅱ" else "▶"
+  miniToggle.contentDescription=if(playing || loading) "Pausar audiolibro" else "Reproducir audiolibro"
+  if(page==Page.PLAYER && file!=null && playerBinding?.file!=file) {
+   showPage(Page.PLAYER)
+   return
+  }
+  playerBinding?.let { controls ->
+   controls.main.text=if(playing || loading) "Pausar" else "Reproducir"
+   controls.rate.text="${speedText(service?.speed ?: 1f)} · Velocidad"
+   controls.issue.text=service?.error ?: if(duration==0) "Abriendo audio…" else ""
+   controls.issue.visibility=if(controls.issue.text.isBlank()) View.GONE else View.VISIBLE
+   controls.seek.isEnabled=duration>0
+   if(!controls.dragging) {
+    controls.seek.max=duration.coerceAtLeast(1)
+    controls.seek.progress=position
+    controls.times.text=playerTimes(position,duration)
+   }
+  }
+ }
+ private fun time(ms: Number): String {
+  val seconds=ms.toLong().coerceAtLeast(0)/1000
+  return if(seconds>=3600) String.format(Locale.ROOT,"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60)
+  else String.format(Locale.ROOT,"%02d:%02d",seconds/60,seconds%60)
+ }
+ private fun playerTimes(position:Int,duration:Int)=if(duration>0)
+  "${time(position)} transcurrido · ${time(duration)} total\n${time(duration-position)} restante"
+  else "${time(position)} · duración pendiente"
+ private fun speedText(speed:Float)=speed.toString().removeSuffix(".0").replace('.',',')+"×"
+ private fun playbackSpeed() {
+  val rates=floatArrayOf(.75f,1f,1.25f,1.5f,1.75f,2f)
+  AlertDialog.Builder(this).setTitle("Velocidad de reproducción")
+   .setSingleChoiceItems(rates.map(::speedText).toTypedArray(),rates.indexOf(prefs.getFloat("playbackSpeed",1f))) { dialog,index ->
+    prefs.edit().putFloat("playbackSpeed",rates[index]).apply()
+    playback?.changeSpeed(rates[index]);updatePlayback();dialog.dismiss()
+   }.show()
+ }
+ private fun playbackTimer() {
+  val minutes=intArrayOf(0,15,30,45,60)
+  AlertDialog.Builder(this).setTitle("Temporizador de apagado")
+   .setItems(minutes.map { if(it==0) "Desactivar" else "$it minutos" }.toTypedArray()) { _,index ->
+    playback?.timer(minutes[index])
+    toast(if(minutes[index]==0) "Temporizador desactivado" else "Pausa en ${minutes[index]} minutos")
+   }.show()
+ }
+ private fun bookmarks(file:File) {
+  val key="audioMarks:${file.absolutePath}"
+  val marks=prefs.getStringSet(key,emptySet()).orEmpty().mapNotNull(String::toIntOrNull).sorted()
+  val items=(listOf("Guardar posición actual")+marks.map(::time)).toTypedArray()
+  AlertDialog.Builder(this).setTitle("Marcadores del audiolibro").setItems(items) { _,index ->
+   if(index==0) {
+    val at=playback?.position ?: 0
+    prefs.edit().putStringSet(key,(marks+at).map(Int::toString).toSet()).apply()
+    toast("Marcador guardado · ${time(at)}")
+   } else playback?.seek(marks[index-1])
+  }.show()
+ }
+
+ private fun defaultVoice()=narrator(prefs.getInt("defaultNarrator",DEFAULT_NARRATOR)) ?: narrators.first { it.id==DEFAULT_NARRATOR }
+ private fun chooseVoice(book: LibraryBook) {
+  var voice=defaultVoice()
+  val panel=column().apply { setPadding(dp(16),dp(8),dp(16),dp(12)) }
+  label(panel,book.title,24)
+  val confirmation=label(panel,"",15)
+  val group=RadioGroup(this).apply { orientation=RadioGroup.VERTICAL }
+  panel.addView(group)
+  fun update() {
+   confirmation.text="${voice.label}\nNarración en español · WAV y MP3\n" +
+    "Espacio libre: ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}"
+  }
+  val ids=narrators.map { View.generateViewId() }
+  for((index,item) in narrators.withIndex()) group.addView(RadioButton(this).apply {
+   id=ids[index];text=item.label
+   minHeight=dp(48);setTextColor(ink())
+   buttonTintList=ColorStateList.valueOf(palette.accent)
+  })
+  group.check(ids[narrators.indexOf(voice)])
+  group.setOnCheckedChangeListener { _,id ->
+   voice=narrators[ids.indexOf(id)];preview.stop();update()
+  }
+  val sample=row().also(panel::addView)
+  actionButton(sample,"Escuchar muestra") {
+   if(voice.id>=0) preview.request(voice,PREVIEW_TEXT) else toast("La voz local depende del motor instalado")
+  }
+  actionButton(sample,"Detener") { preview.stop("Muestra detenida") }
+  selectorStatus=label(panel,"",13)
+  update()
+  val dialog=AlertDialog.Builder(this).setTitle("Voz para la conversión")
+   .setView(dialogScroll(panel)).setNegativeButton("Cancelar",null)
+   .setPositiveButton("Convertir") { _,_->startConversion(book,voice.id) }.create()
+  dialog.setOnDismissListener { selectorStatus=null;preview.stop() }
+  dialog.show()
+ }
+ private fun startConversion(book:LibraryBook,id:Int,fragment:Int=-1) {
+  if(ConversionJobs.activeBook!=null) { toast("Ya hay una conversión en curso");return }
+  preview.stop()
+  selectBook(book.folder)
+  startForegroundService(Intent(this,ConvertService::class.java).putExtra("id",book.id)
+   .putExtra("sid",id).putExtra("fragment",fragment))
+  render()
+ }
+ private fun chooseRegeneration(book:LibraryBook) {
+  val eligible=neuralNarrators.filter { File(neuralParts(book.folder,it.id),"chunks.json").isFile }
+  if(eligible.isEmpty()) { toast("Convierte primero con esta versión para guardar los fragmentos");return }
+  AlertDialog.Builder(this).setTitle("Grabación que quieres reparar")
+   .setItems(eligible.map { it.label }.toTypedArray()) { _,index ->
+    val voice=eligible[index]
+    try {
+     val chunks=org.json.JSONArray(File(neuralParts(book.folder,voice.id),"chunks.json").readText())
+     val labels=Array(chunks.length()) { n -> "${n+1}. ${chunks.getString(n)}" }
+     AlertDialog.Builder(this).setTitle("Regenerar fragmento").setItems(labels) { _,n ->
+      startConversion(book,voice.id,n)
+     }.setNegativeButton("Cancelar",null).show()
+    } catch(e:Exception) { toast(e.message ?: "No se pudieron abrir los fragmentos") }
+   }.show()
+ }
+
+ private fun voicesPage() {
+  heading(root,"Voces","Siete voces neuronales disponibles sin conexión")
+  val sampleBox=section(root)
+  val sample=EditText(this).apply {
+   hint="Texto de muestra"
+   setText(prefs.getString("sampleText",PREVIEW_TEXT))
+   maxLines=4
+  }
+  sampleBox.addView(sample)
+  voiceStatus=label(sampleBox,"",14)
+  val previewControls=row().also(sampleBox::addView)
+  actionButton(previewControls,"Pausar muestra") { preview.pause() }
+  actionButton(previewControls,"Detener muestra") { preview.stop("Muestra detenida") }
+  for(voice in neuralNarrators) {
+   val card=section(root)
+   label(card,voice.name,24)
+   label(card,"${voice.engine} · ${voice.details}",14)
+   val actions=row().also(card::addView)
+   button(actions,"Muestra") {
+    val text=sample.text.toString().trim()
+    if(text.length !in 1..260) toast("Escribe entre 1 y 260 caracteres")
+    else {
+     prefs.edit().putString("sampleText",text).apply()
+     preview.request(voice,text)
+    }
+   }
+   actionButton(actions,if(voice==defaultVoice()) "Predeterminada" else "Elegir") {
+    prefs.edit().putInt("defaultNarrator",voice.id).apply()
+    showPage(Page.VOICES)
+   }.isEnabled=voice!=defaultVoice()
+  }
+  updatePreview()
+ }
+ private fun updatePreview() {
+  val state=preview.state.takeIf(String::isNotBlank)?.let { text ->
+   listOfNotNull(narrator(preview.voice)?.label,text).joinToString(" · ")
+  }.orEmpty()
+  voiceStatus?.let { it.text=state;it.accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE }
+  selectorStatus?.text=state
+ }
+ private fun settingsPage() {
+  heading(root,"Ajustes")
+  section(root).also { block ->
+   label(block,"Apariencia",23)
+   actionButton(block,"Tema claro, oscuro o automático") {
+    val modes=arrayOf("Claro","Oscuro","Automático")
+    val keys=arrayOf("light","dark","system")
+    AlertDialog.Builder(this).setTitle("Apariencia").setItems(modes) { _,index ->
+     prefs.edit().putString("appearance",keys[index]).apply();recreate()
+    }.show()
+   }
+  }
+  section(root).also { block ->
+   label(block,"Voz y narración",23)
+   actionButton(block,"Predeterminada · ${defaultVoice().label}") {
+    AlertDialog.Builder(this).setTitle("Voz predeterminada")
+     .setItems(narrators.map { it.label }.toTypedArray()) { _,index ->
+      prefs.edit().putInt("defaultNarrator",narrators[index].id).apply();showPage(Page.SETTINGS)
+     }.show()
+   }
+   actionButton(block,"Diccionario de pronunciación",false,::dictionary)
+  }
+  section(root).also { block ->
+   label(block,"Reproducción",23)
+   actionButton(block,"Velocidad",false,::playbackSpeed)
+   actionButton(block,"Temporizador",false,::playbackTimer)
+  }
+  section(root).also { block ->
+   label(block,"Referencias vocales",23)
+   actionButton(block,"Importar WAV para PocketTTS",false,::importReference)
+   val reference=File(filesDir,"pocket-reference.wav")
+   actionButton(block,"Restaurar referencia predeterminada") {
+    AlertDialog.Builder(this).setTitle("¿Restaurar la referencia Alex?")
+     .setMessage("Las grabaciones ya creadas se conservan. Las próximas conversiones usarán la referencia integrada.")
+     .setPositiveButton("Restaurar") { _,_->
+      if(ConversionJobs.activeBook!=null) toast("Espera a que termine la conversión")
+      else {
+       preview.stop()
+       if(reference.delete() || !reference.exists()) showPage(Page.SETTINGS)
+       else toast("No se pudo restaurar la referencia")
+      }
+     }.setNegativeButton("Cancelar",null).show()
+   }.isEnabled=reference.isFile
+  }
+  section(root).also { block ->
+   label(block,"Almacenamiento y rendimiento",23)
+   label(block,"Espacio libre · ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}",14)
+   actionButton(block,"Limpiar muestras temporales") {
+    preview.stop()
+    work.execute {
+     val dir=File(cacheDir,"voice-preview")
+     val cutoff=System.currentTimeMillis()-60*60*1000
+     dir.listFiles()?.filter { it.isFile && it.name.startsWith("sample-") && it.lastModified()<cutoff }
+      ?.forEach { it.delete() }
+     refresh.post { if(!isDestroyed) toast("Se limpiaron las muestras temporales antiguas") }
+    }
+   }
+  }
+  section(root).also { block ->
+   label(block,"Licencias e información",23)
+   label(block,"VoxNatural AI · 3.0-beta3 · ${if(USES_ESPEAK_DATA) "Sherpa 1.13.8" else "Sherpa 2.0.1 con UNAM-G2P"}",14)
+   actionButton(block,"Licencias y atribuciones",false,::showLicenses)
+  }
+ }
+ private fun importReference() {
+  AlertDialog.Builder(this).setTitle("Referencia autorizada")
+   .setMessage("Usa tu propia voz o una grabación con permiso explícito para síntesis. WAV PCM mono de 3 a 20 segundos.")
+   .setPositiveButton("Tengo autorización") { _,_->
+    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),12)
+   }.setNegativeButton("Cancelar",null).show()
+ }
+ private fun showLicenses() {
+  val bundled=assets.list("licenses").orEmpty().map { "licenses/$it" }
+  val models=listOf("kokoro/LICENSE","piper/MODEL_CARD","pocket/LICENSE","pocket/VOICE-NOTICE.txt","supertonic/LICENSE")
+  val paths=bundled+models
+  AlertDialog.Builder(this).setTitle("Licencias y atribuciones").setItems(paths.toTypedArray()) { _,index ->
+   val path=paths[index]
+   val text=runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrElse { "No disponible" }
+   val panel=column().apply { setPadding(dp(16),dp(8),dp(16),dp(8)) }
+   label(panel,text,14).setTextIsSelectable(true)
+   AlertDialog.Builder(this).setTitle(path.substringAfterLast('/')).setView(dialogScroll(panel)).setPositiveButton("Cerrar",null).show()
+  }.show()
+ }
+ private fun dialogScroll(panel: View)=ScrollView(this).apply { setBackgroundColor(sand());addView(panel) }
+
+ companion object {
+  private const val PREVIEW_TEXT="La mañana llegó lentamente. —¿Qué encontraremos al otro lado? —preguntó Ana. Hizo una pausa y sonrió."
+ }
+
  private fun readPdf(f:File){
   try{
    val renderer=android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(File(f,"original"),android.os.ParcelFileDescriptor.MODE_READ_ONLY))
@@ -87,47 +967,7 @@ class MainActivity : Activity() {
    val dialog=android.app.Dialog(this);dialog.setContentView(panel);dialog.setOnDismissListener{render()};dialog.show();dialog.window?.setLayout(-1,-1)
   }catch(e:Exception){toast(e.message?:"No se pudo abrir el libro")}
  }
- private var previewBusy=false
- private fun compareVoices(){
-  val panel=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(8))}
-  val sample=EditText(this).apply{setText("La mañana llegó lentamente. ¿Qué encontraríamos al otro lado? Nadie conocía la respuesta.");maxLines=5};panel.addView(sample)
-  val result=label(panel,"Selecciona una voz para generar una muestra local.",14)
-  val choices=linkedMapOf(28 to "Dora · Kokoro",29 to "Alex · Kokoro",53 to "Santa · Kokoro",100 to "DaveFX · Piper",200 to "Supertonic F1",205 to "Supertonic M1",300 to "PocketTTS")
-  for((sid,name) in choices)button(panel,name){
-   if(previewBusy){toast("Espera la muestra actual");return@button}
-   val input=sample.text.toString().trim()
-   if(input.isEmpty()||input.length>260){toast("Escribe entre 1 y 260 caracteres");return@button}
-   previewBusy=true;result.text="Generando "+name
-   Thread{
-    try{
-     val folder=File(cacheDir,"voice-preview").apply{mkdirs()}
-     val file=File(folder,java.util.UUID.randomUUID().toString()+".wav")
-     val start=android.os.SystemClock.elapsedRealtime()
-     NeuralVoice(this,sid).use{it.generate(Pronunciation(this).apply(input),file)}
-     require(file.length()>44)
-     val elapsed=android.os.SystemClock.elapsedRealtime()-start
-     runOnUiThread{previewBusy=false;if(!isDestroyed){result.text=name+" · "+elapsed+" ms · "+file.length()+" bytes";playPreview(file)}}
-    }catch(e:Throwable){runOnUiThread{previewBusy=false;result.text="Error: "+e.message}}
-   }.start()
-  }
-  android.app.AlertDialog.Builder(this).setTitle("Comparar voces").setView(ScrollView(this).apply{addView(panel)}).setPositiveButton("Cerrar",null).show()
- }
- private var previewPlayer:android.media.MediaPlayer?=null
- private fun playPreview(file:File){
-  try{player?.pause();updateMini();previewPlayer?.release();val m=android.media.MediaPlayer();previewPlayer=m;m.setDataSource(file.absolutePath);m.prepare();m.setOnCompletionListener{it.release();if(previewPlayer===it)previewPlayer=null;file.delete()};m.start()}catch(e:Exception){previewPlayer?.release();previewPlayer=null;toast(e.message?:"Error de muestra")}
- }
- private fun regenerate(f:File,sid:Int){
-  val parts=File(f,"neural-parts-"+sid+"-v7")
-  val index=File(parts,"chunks.json")
-  if(!index.isFile){toast("Convierte primero con esta versión para conservar los fragmentos");return}
-  try{
-   val j=org.json.JSONArray(index.readText())
-   val items=Array(j.length()){n->"${n+1}. "+j.getString(n)}
-   android.app.AlertDialog.Builder(this).setTitle("Regenerar fragmento").setItems(items){_,n->
-    startForegroundService(Intent(this,ConvertService::class.java).putExtra("id",f.name).putExtra("sid",sid).putExtra("fragment",n))
-   }.setNegativeButton("Cancelar",null).show()
-  }catch(e:Exception){toast(e.message?:"No se pudieron abrir los fragmentos")}
- }
+
  private fun dictionary(){
   val dict=Pronunciation(this);val panel=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(8))}
   val word=EditText(this).apply{hint="Palabra original"};panel.addView(word)
@@ -142,120 +982,7 @@ class MainActivity : Activity() {
   val author=EditText(this).apply{setText(authorOf(f));hint="Autor"};fields.addView(author)
   android.app.AlertDialog.Builder(this).setTitle("Editar libro").setView(fields).setPositiveButton("Guardar"){_,_->File(f,"title").writeText(title.text.toString());File(f,"author").writeText(author.text.toString());render()}.setNegativeButton("Cancelar",null).show()
  }
- private fun playAudio(f:File){
-  try{
-   savePlayback();player?.release();player=null
-   val m=android.media.MediaPlayer();player=m;playingFile=f
-   m.setDataSource(f.absolutePath);m.prepare()
-   m.seekTo(getPreferences(0).getInt("audio:"+f.absolutePath,0).coerceIn(0,m.duration))
-   m.start();updateMini()
-  }catch(e:Exception){player?.release();player=null;playingFile=null;toast(e.message?:"No se pudo reproducir");updateMini()}
- }
- private fun savePlayback(){try{val f=playingFile;val m=player;if(f!=null&&m!=null)getPreferences(0).edit().putInt("audio:"+f.absolutePath,m.currentPosition).apply()}catch(_:Exception){}}
- private fun toggleAudio(){try{player?.let{if(it.isPlaying)it.pause() else it.start()};updateMini()}catch(e:Exception){toast("Audio no disponible")}}
- private fun updateMini(){if(!::mini.isInitialized)return;val f=playingFile;val m=player;mini.visibility=if(f==null)android.view.View.GONE else android.view.View.VISIBLE;miniTitle.text=if(f==null)"" else titleOf(f.parentFile!!)+" · "+f.name;miniToggle.text=if(m?.isPlaying==true)"Pausa" else "Reproducir"}
- private fun playerDialog(){
-  val m=player?:run{toast("Selecciona un audio de la biblioteca");return}
-  val panel=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(16),dp(16),dp(16))}
-  label(panel,playingFile?.parentFile?.let{titleOf(it)}?:"Audio",23)
-  val seek=SeekBar(this).apply{max=m.duration;progress=m.currentPosition;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(s:SeekBar?,p:Int,fromUser:Boolean){if(fromUser)m.seekTo(p)};override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?) {}})};panel.addView(seek)
-  button(panel,"Reproducir / pausa"){toggleAudio()}
-  val speeds=arrayOf("0.75×","1×","1.25×","1.5×","2×");val rates=floatArrayOf(.75f,1f,1.25f,1.5f,2f)
-  button(panel,"Velocidad"){android.app.AlertDialog.Builder(this).setTitle("Velocidad de reproducción").setItems(speeds){_,n->try{m.playbackParams=m.playbackParams.setSpeed(rates[n])}catch(e:Exception){toast("Velocidad no disponible")}}.show()}
-  button(panel,"Temporizador"){android.app.AlertDialog.Builder(this).setTitle("Detener reproducción").setItems(arrayOf("Desactivar","15 minutos","30 minutos","60 minutos")){_,n->refresh.removeCallbacks(sleepAction);if(n>0)refresh.postDelayed(sleepAction,longArrayOf(0,15,30,60)[n]*60000);toast(if(n==0)"Temporizador desactivado" else "Temporizador activado")}.show()}
-  button(panel,"Retroceder 15 s"){m.seekTo((m.currentPosition-15000).coerceAtLeast(0));seek.progress=m.currentPosition}
-  button(panel,"Avanzar 15 s"){m.seekTo((m.currentPosition+15000).coerceAtMost(m.duration));seek.progress=m.currentPosition}
-  android.app.AlertDialog.Builder(this).setTitle("Reproductor").setView(panel).setPositiveButton("Cerrar",null).show()
- }
- private lateinit var status: TextView
- private lateinit var library: LinearLayout
- private lateinit var voice: Spinner
- private lateinit var docs: File
- private var selected: File? = null
- private var exportFile: File? = null
- override fun onSaveInstanceState(out:Bundle){super.onSaveInstanceState(out);out.putString("exportPath",exportFile?.absolutePath);out.putString("selectedId",selected?.name)}
- private val refresh = android.os.Handler(android.os.Looper.getMainLooper())
- private val tick = object : Runnable { override fun run() { showStatus(); refresh.postDelayed(this,1500) } }
- override fun onCreate(b:Bundle?) {
-  super.onCreate(b)
-  PDFBoxResourceLoader.init(applicationContext)
-  docs=File(filesDir,"library").apply { mkdirs() }
-  exportFile=b?.getString("exportPath")?.let{File(it)}
-  selected=b?.getString("selectedId")?.let{File(docs,it)}?.takeIf{File(it,"name").isFile}
-  dark=getPreferences(0).getBoolean("dark",false)
-  val wide=resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
-  shell=LinearLayout(this).apply{orientation=if(wide)0 else 1;setBackgroundColor(paper())}
-  nav=LinearLayout(this).apply{orientation=if(wide)1 else 0;setBackgroundColor(sand());setPadding(dp(8),dp(8),dp(8),dp(8))}
-  root=LinearLayout(this).apply { orientation=1; setPadding(dp(20),dp(20),dp(20),dp(20)); setBackgroundColor(paper()) }
-  val scroll=ScrollView(this).apply{addView(root)}
-  if(wide){shell.addView(nav,LinearLayout.LayoutParams(dp(160),-1));shell.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))}else{shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));shell.addView(nav,LinearLayout.LayoutParams(-1,-2))}
-  val outer=LinearLayout(this).apply{orientation=1;setBackgroundColor(paper())};outer.addView(shell,LinearLayout.LayoutParams(-1,0,1f))
-  mini=LinearLayout(this).apply{orientation=0;setBackgroundColor(sand());gravity=android.view.Gravity.CENTER_VERTICAL};miniTitle=TextView(this).apply{setTextColor(ink());setPadding(dp(12),0,dp(8),0)};mini.addView(miniTitle,LinearLayout.LayoutParams(0,-2,1f));miniToggle=button(mini,"Reproducir"){toggleAudio()};button(mini,"Abrir"){playerDialog()};outer.addView(mini);updateMini();setContentView(outer);applyBookInsets(outer,dark)
-  button(nav,"Biblioteca"){library.requestFocus();scroll.smoothScrollTo(0,library.top)}
-  button(nav,"Reproductor"){playerDialog()}
-  button(nav,"Conversión"){scroll.smoothScrollTo(0,0)}
-  button(nav,"Ajustes"){android.app.AlertDialog.Builder(this).setTitle("Ajustes").setItems(arrayOf(if(dark)"Modo claro" else "Modo oscuro","Diccionario de pronunciación")){_,which->if(which==1)dictionary() else {getPreferences(0).edit().putBoolean("dark",!dark).apply();recreate()}}.show()}
-  label(root,"VoxNatural AI",30)
-  label(root,"Biblioteca de voz · Beta 3 en desarrollo",16)
-  button(root,"Subir") {
-   startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="*/*"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","text/plain")) },10)
-  }
-  voice=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,arrayOf("Dora · Kokoro","Alex · Kokoro","Santa · Kokoro","DaveFX · Piper","Español · motor local de Android","Supertonic 3 · F1","Supertonic 3 · M1","PocketTTS · Alex / referencia propia")) }
-  root.addView(voice)
-  button(root,"Importar referencia PocketTTS (WAV)"){android.app.AlertDialog.Builder(this).setTitle("Referencia autorizada").setMessage("Usa únicamente tu propia voz o una grabación con permiso explícito para síntesis. WAV PCM mono de 3 a 20 segundos.").setNegativeButton("Cancelar",null).setPositiveButton("Tengo autorización"){_,_->startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),12)}.show()}
-  button(root,"Comparar voces"){compareVoices()}
-  status=label(root,"Selecciona un documento",16)
-  button(root,"Convertir a audio") {
-   val f=selected
-   if(f==null) toast("Primero selecciona un documento")
-   else startForegroundService(Intent(this,ConvertService::class.java).putExtra("id",f.name).putExtra("sid",intArrayOf(28,29,53,100,-1,200,205,300)[voice.selectedItemPosition]))
-  }
-  button(root,"Regenerar fragmento"){val f=selected;val sid=intArrayOf(28,29,53,100,-1,200,205,300)[voice.selectedItemPosition];if(f==null||sid<0)toast("Selecciona un libro y una voz neuronal") else regenerate(f,sid)}
-  label(root,"Mi biblioteca",23)
-  library=LinearLayout(this).apply { orientation=1 }; root.addView(library)
-  render()
-  if(android.os.Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),99)
- }
- private fun label(parent:LinearLayout,s:String,size:Int)=TextView(this).apply { text=s; textSize=size.toFloat(); setTextColor(ink()); if(size>=23)typeface=android.graphics.Typeface.SERIF; setPadding(0,12,0,12); parent.addView(this) }
- private fun button(parent:LinearLayout,s:String,action:()->Unit)=Button(this).apply { text=s; isAllCaps=false; setTextColor(Color.WHITE); backgroundTintList=android.content.res.ColorStateList.valueOf(burgundy); setOnClickListener { action() }; parent.addView(this) }
- private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
- override fun onResume(){ super.onResume(); refresh.post(tick) }
- override fun onPause(){ savePlayback();refresh.removeCallbacks(tick); super.onPause() }
- override fun onDestroy(){refresh.removeCallbacks(sleepAction);previewPlayer?.release();previewPlayer=null;savePlayback();player?.release();player=null;super.onDestroy()}
- private fun showStatus(){ updateMini();savePlayback();status.text=(selected?.let { File(it,"name").readText() }?:"Selecciona un documento")+"\n"+getSharedPreferences("jobs",0).getString("status",""); if(library.tag!=libraryState()) render() }
- private fun libraryState()=docs.listFiles()?.sortedBy{it.name}?.joinToString("|"){ it.name+":"+(it.listFiles()?.filter{a->a.extension in listOf("wav","mp3")}?.sortedBy{a->a.name}?.joinToString(","){a->a.name+":"+a.lastModified()} ?: "") } ?: ""
- private fun render(){
-  library.removeAllViews()
-  docs.listFiles()?.filter { File(it,"name").isFile }?.sortedByDescending { it.lastModified() }?.forEach { f ->
-   val card=LinearLayout(this).apply{orientation=0;setBackgroundColor(sand());setPadding(dp(12),dp(12),dp(12),dp(12))}
-   val cover=TextView(this).apply{text=titleOf(f);textSize=16f;setTextColor(Color.WHITE);setBackgroundColor(burgundy);gravity=android.view.Gravity.CENTER;typeface=android.graphics.Typeface.SERIF;setPadding(dp(8),dp(8),dp(8),dp(8))}
-   val originalCover=File(f,"cover.png");if(originalCover.isFile){val image=ImageView(this).apply{setImageBitmap(android.graphics.BitmapFactory.decodeFile(originalCover.absolutePath));scaleType=ImageView.ScaleType.FIT_CENTER};card.addView(image,LinearLayout.LayoutParams(dp(100),dp(145)))}else card.addView(cover,LinearLayout.LayoutParams(dp(100),dp(145)))
-   val info=LinearLayout(this).apply{orientation=1;setPadding(dp(12),0,0,0)};card.addView(info,LinearLayout.LayoutParams(0,-2,1f))
-   label(info,titleOf(f),23);label(info,authorOf(f),14);label(info,readingProgress(f),14)
-   button(info,"Leer"){readBook(f)}
-   button(info,if(selected==f)"Seleccionado" else "Seleccionar"){selected=f;render();showStatus()}
-   button(info,"Editar datos"){editBook(f)}
-   library.addView(card)
-   val voices=linkedMapOf(28 to "Dora",29 to "Alex",53 to "Santa",100 to "DaveFX",-1 to "Android",200 to "Supertonic F1",205 to "Supertonic M1",300 to "PocketTTS")
-   for((sid,label) in voices) for(ext in listOf("mp3","wav")){
-    val audio=File(f,"audio-"+sid+"."+ext)
-    if(audio.isFile) button(library,"Escuchar "+audio.name){playAudio(audio)}
-    if(audio.isFile) button(library,"Guardar "+label+" · "+ext.uppercase()){
-     exportFile=audio
-     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{type=if(ext=="mp3")"audio/mpeg" else "audio/wav";addCategory(Intent.CATEGORY_OPENABLE);putExtra(Intent.EXTRA_TITLE,File(f,"name").readText().substringBeforeLast(".")+"_"+label+"."+ext)},11)
-    }
-   }
-   for(ext in listOf("mp3","wav")){
-    val audio=File(f,"audio."+ext)
-    if(audio.isFile) button(library,"Escuchar "+audio.name){playAudio(audio)}
-    if(audio.isFile) button(library,"Guardar anterior · "+ext.uppercase()){
-     exportFile=audio
-     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply{type=if(ext=="mp3")"audio/mpeg" else "audio/wav";addCategory(Intent.CATEGORY_OPENABLE);putExtra(Intent.EXTRA_TITLE,File(f,"name").readText().substringBeforeLast(".")+"."+ext)},11)
-    }
-   }
-  }
-  library.tag=libraryState()
- }
+
  override fun onActivityResult(request:Int,result:Int,data:Intent?){
   super.onActivityResult(request,result,data)
   if(result!=RESULT_OK) return
@@ -272,9 +999,9 @@ class MainActivity : Activity() {
     val text=DocumentText.read(original,name)
     File(f,"text").writeText(text); File(f,"name").writeText(name)
     if(name.endsWith(".pdf",true))try{
-     android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(original,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use{r->r.openPage(0).use{p->val bmp=android.graphics.Bitmap.createBitmap(240,(240f*p.height/p.width).toInt().coerceIn(1,600),android.graphics.Bitmap.Config.ARGB_8888);bmp.eraseColor(Color.WHITE);p.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);File(f,"cover.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bmp.recycle()}}
+     android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(original,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use{r->prefs.edit().putInt("pages:"+f.name,r.pageCount).apply();r.openPage(0).use{p->val bmp=android.graphics.Bitmap.createBitmap(240,(240f*p.height/p.width).toInt().coerceIn(1,600),android.graphics.Bitmap.Config.ARGB_8888);bmp.eraseColor(Color.WHITE);p.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);File(f,"cover.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bmp.recycle()}}
     }catch(_:Exception){}
-    runOnUiThread { if(!isDestroyed){selected=f; render(); showStatus()} }
+    runOnUiThread { if(!isDestroyed){selectBook(f); showPage(Page.LIBRARY)} }
    }catch(e:Exception){folder?.deleteRecursively(); runOnUiThread{toast(e.message?:"Error de importación")}}
   }.start()
  }
