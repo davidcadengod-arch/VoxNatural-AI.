@@ -1,0 +1,54 @@
+package com.voxnatural.app
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+internal data class BookPalette(
+ val background: Int, val surface: Int, val accent: Int, val ink: Int,
+ val muted: Int, val border: Int, val success: Int, val onAccent: Int
+) {
+ companion object {
+  fun forMode(dark: Boolean): BookPalette {
+   fun color(hex: String) = Color.parseColor("#$hex")
+   return if (dark) BookPalette(color("211A17"), color("302521"), color("E3A697"),
+    color("F8F2E7"), color("D3BBAF"), color("56443C"), color("A8C9A0"), color("33201A"))
+   else BookPalette(color("F8F2E7"), color("FFFBF4"), color("985347"),
+    color("50372E"), color("73594C"), color("E8DBCC"), color("3E6546"), Color.WHITE)
+  }
+ }
+}
+
+internal fun View.rounded(color: Int, radius: Float, stroke: Int? = null) = GradientDrawable().apply {
+ setColor(color)
+ cornerRadius = radius * resources.displayMetrics.density
+ stroke?.let { setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), it) }
+}
+
+internal fun Activity.applyBookInsets(root: View, dark: Boolean) {
+ WindowCompat.setDecorFitsSystemWindows(window, false)
+ if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+ WindowInsetsControllerCompat(window, root).apply {
+  isAppearanceLightStatusBars = !dark
+  isAppearanceLightNavigationBars = !dark
+ }
+ val left = root.paddingLeft
+ val right = root.paddingRight
+ val top = root.paddingTop
+ val bottom = root.paddingBottom
+ ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+  val safe = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or
+   WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
+   WindowInsetsCompat.Type.ime())
+  view.setPadding(left + safe.left, top + safe.top, right + safe.right, bottom + safe.bottom)
+  windowInsets
+ }
+ ViewCompat.requestApplyInsets(root)
+}

@@ -190,7 +190,7 @@ class MainActivity : Activity() {
   val scroll=ScrollView(this).apply{addView(root)}
   if(wide){shell.addView(nav,LinearLayout.LayoutParams(dp(160),-1));shell.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))}else{shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));shell.addView(nav,LinearLayout.LayoutParams(-1,-2))}
   val outer=LinearLayout(this).apply{orientation=1;setBackgroundColor(paper())};outer.addView(shell,LinearLayout.LayoutParams(-1,0,1f))
-  mini=LinearLayout(this).apply{orientation=0;setBackgroundColor(sand());gravity=android.view.Gravity.CENTER_VERTICAL};miniTitle=TextView(this).apply{setTextColor(ink());setPadding(dp(12),0,dp(8),0)};mini.addView(miniTitle,LinearLayout.LayoutParams(0,-2,1f));miniToggle=button(mini,"Reproducir"){toggleAudio()};button(mini,"Abrir"){playerDialog()};outer.addView(mini);updateMini();setContentView(outer)
+  mini=LinearLayout(this).apply{orientation=0;setBackgroundColor(sand());gravity=android.view.Gravity.CENTER_VERTICAL};miniTitle=TextView(this).apply{setTextColor(ink());setPadding(dp(12),0,dp(8),0)};mini.addView(miniTitle,LinearLayout.LayoutParams(0,-2,1f));miniToggle=button(mini,"Reproducir"){toggleAudio()};button(mini,"Abrir"){playerDialog()};outer.addView(mini);updateMini();setContentView(outer);applyBookInsets(outer,dark)
   button(nav,"Biblioteca"){library.requestFocus();scroll.smoothScrollTo(0,library.top)}
   button(nav,"Reproductor"){playerDialog()}
   button(nav,"Conversión"){scroll.smoothScrollTo(0,0)}
