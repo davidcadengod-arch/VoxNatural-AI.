@@ -173,14 +173,34 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "emulator" "platform-tools" "$IMAGE"
           AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
-          echo no | "$AVDMANAGER" create avd --force --name voxnatural-qa --package "$IMAGE"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/voxnatural-avds"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/voxnatural-android"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          AVD_PATH="$ANDROID_AVD_HOME/voxnatural-qa.avd"
+          echo no | "$AVDMANAGER" create avd --force --name voxnatural-qa --package "$IMAGE" --path "$AVD_PATH"
+          test -s "$AVD_PATH/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$AVD_PATH" \
+            > "$ANDROID_AVD_HOME/voxnatural-qa.ini"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee qa-device/avds.txt
+          grep -Fxq voxnatural-qa qa-device/avds.txt
           "$ANDROID_HOME/emulator/emulator" -avd voxnatural-qa -no-window -no-audio -no-boot-anim \
             -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-device/emulator.log 2>&1 &
           emulator_pid=$!
-          trap 'adb emu kill || kill "$emulator_pid" || true' EXIT
-          timeout 220 adb wait-for-device
-          timeout 200 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          booted=false
+          for attempt in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              cat qa-device/emulator.log
+              exit 1
+            fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              booted=true
+              break
+            fi
+            sleep 3
+          done
+          "$booted"
           adb shell getprop ro.product.cpu.abilist | tee qa-device/abis.txt
           if ! grep -q arm64-v8a qa-device/abis.txt; then
             echo "::notice::The emulator image cannot run ARM64 APKs. Instrumented execution requires an ARM64 device."
