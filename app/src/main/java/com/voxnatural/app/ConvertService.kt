@@ -147,11 +147,12 @@ class ConvertService:Service(){
  private fun convertNeural(folder:File,sid:Int,fragment:Int){
    val text=Pronunciation(this).apply(File(folder,"text").readText())
    val (chunks, pauses)=segmentNeuralText(text)
-   val parts=neuralParts(folder,sid).apply{mkdirs()}
-   val signature=File(parts,"signature")
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
    val key=ConversionIdentity.key(text,reference)
-   if(!signature.isFile || signature.readText()!=key){parts.listFiles()?.forEach{it.delete()};signature.writeText(key)}
+   val parts=checkpointFor(neuralParts(folder,sid),key).apply{mkdirs()}
+   val signature=File(parts,"signature")
+   if(!signature.isFile || signature.readText()!=key) signature.writeText(key)
+   File(folder,"parts-index-$sid").writeText(parts.name)
    File(parts,"chunks.json").writeText(org.json.JSONArray(chunks).toString())
    if(fragment>=0){require(fragment in chunks.indices){"Fragmento inexistente"};require(chunks.indices.filter{it!=fragment}.all{File(parts,it.toString()+".done").isFile && validNeuralWav(File(parts,it.toString()+".wav"))}){"Primero completa la conversión con la configuración actual"};File(parts,fragment.toString()+".done").delete()}
    NeuralVoice(this,sid).use{voice->
@@ -170,7 +171,7 @@ class ConvertService:Service(){
    }
    checkActive()
    report(ConversionStage.JOINING)
-   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),pauses)
+   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),narrationPauses(chunks,pauses))
    finishAudio(folder,sid)
  }
  private fun merge(files:List<File>,out:File,pauses:List<Int> = emptyList()){

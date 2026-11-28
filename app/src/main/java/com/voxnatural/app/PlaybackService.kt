@@ -95,7 +95,12 @@ class PlaybackService : Service() {
      open(File(path), true)
     } else if (!foreground) stopSelf()
    }
-   PLAY -> file?.let { if (player == null) open(it,true) else play() } ?: stopSelf()
+   PLAY -> {
+    val source=file ?: prefs.getString("lastAudioPath",null)?.let(::File)
+    if(source!=null && allowed(source)) {
+     if(player==null) open(source,true) else play()
+    } else stopSelf()
+   }
    PAUSE -> pause()
    BACK -> seek(position - 15000)
    FORWARD -> seek(position + 30000)

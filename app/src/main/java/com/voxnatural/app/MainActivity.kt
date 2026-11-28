@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -64,13 +65,21 @@ class MainActivity : Activity() {
  private var filter = Filter.ALL
  private var search = ""
  private var libraryScroll = 0
- private var libraryVersion = ""
  private var voiceStatus: TextView? = null
  private var selectorStatus: TextView? = null
  private var playerBinding: PlayerBinding? = null
  private val durationCache = mutableMapOf<String, Pair<Long, Int>>()
  private val durationLoading = mutableSetOf<String>()
- private val jobLabels = mutableMapOf<String, TextView>()
+ private data class JobBinding(val stage: ConversionStage, val label: TextView, val progress: ProgressBar?)
+ private val jobLabels = mutableMapOf<String, JobBinding>()
+ private val jobPrefs by lazy { getSharedPreferences("jobs",MODE_PRIVATE) }
+ private val observeJobs=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
+  if(key!=null && key.startsWith("book:") && page==Page.LIBRARY) {
+   val id=key.substringAfter(':')
+   if(jobs.read(id)?.stage != jobLabels[id]?.stage) render()
+   else updateJobLabels()
+  }
+ }
  private val preview by lazy { VoicePreview(this, { playback?.playing != true && playback?.loading != true }, ::updatePreview) }
  private val connection = object : ServiceConnection {
   override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -84,11 +93,7 @@ class MainActivity : Activity() {
  private val ticker = object : Runnable {
   override fun run() {
    updatePlayback()
-   if (page == Page.LIBRARY) {
-    val current = libraryFingerprint()
-    if (current != libraryVersion) render()
-    updateJobLabels()
-   }
+   if(page==Page.LIBRARY) updateJobLabels()
    refresh.postDelayed(this, 1000)
   }
  }
@@ -118,7 +123,9 @@ class MainActivity : Activity() {
 
   val outer = row().apply { orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setBackgroundColor(paper()) }
   nav = if (wide) column() else row()
+  nav.tag="vox.navigation"
   nav.setBackgroundColor(sand())
+  outer.isFocusableInTouchMode=true
   nav.setPadding(dp(if (wide) 12 else 6), dp(4), dp(if (wide) 12 else 6), dp(4))
   if (wide) outer.addView(nav, LinearLayout.LayoutParams(dp(142), -1))
   val content = column()
@@ -167,9 +174,10 @@ class MainActivity : Activity() {
  }
  override fun onStart() {
   super.onStart()
+  jobPrefs.registerOnSharedPreferenceChangeListener(observeJobs)
   bound = bindService(Intent(this, PlaybackService::class.java), connection, Context.BIND_AUTO_CREATE)
  }
- override fun onResume() { super.onResume(); refresh.post(ticker) }
+ override fun onResume() { super.onResume(); if(page==Page.LIBRARY) render(); refresh.post(ticker) }
  override fun onPause() {
   preview.stop()
   playback?.save()
@@ -177,6 +185,7 @@ class MainActivity : Activity() {
   super.onPause()
  }
  override fun onStop() {
+  jobPrefs.unregisterOnSharedPreferenceChangeListener(observeJobs)
   if (bound) unbindService(connection)
   bound = false
   playback = null
@@ -288,7 +297,7 @@ class MainActivity : Activity() {
  private fun cover(book: LibraryBook, width: Int, height: Int): View {
   val file = File(book.folder,"cover.png")
   val bitmap = if (file.isFile) android.graphics.BitmapFactory.decodeFile(file.path) else null
-  val bg = rounded(palette.accent, 13f)
+  val bg = root.rounded(palette.accent, 13f)
   return if(bitmap!=null) ImageView(this).apply {
    background = bg; clipToOutline=true; scaleType=ImageView.ScaleType.CENTER_CROP
    setImageBitmap(bitmap)
@@ -395,14 +404,8 @@ class MainActivity : Activity() {
     if(pair.size==1) tiles.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
    }
   } else books.forEach { bookCard(library,it) }
-  libraryVersion=libraryFingerprint()
   updateJobLabels()
  }
- private fun libraryFingerprint()=booksIn(docs).joinToString("|") { book ->
-  val job=jobs.read(book.id)
-  "${book.id}:${job?.stage}:${job?.completed}:${job?.total}:${book.recordings.joinToString { it.playable.lastModified().toString() }}"
- }
-
  private fun bookCard(parent: LinearLayout, book: LibraryBook) {
   val card=section(parent)
   if(selected==book.folder) card.background=card.rounded(sand(),20f,palette.accent)
@@ -439,8 +442,11 @@ class MainActivity : Activity() {
   } else if(job==null) label(card,"Documento disponible",14)
   label(card,readingProgress(book.folder),13)
   if(job!=null && (job.stage!=ConversionStage.DONE || job.detail!=null)) {
-   jobLabels[book.id]=label(card,"",13)
-   if(job.stage.active) job.percent?.let { progress(card).progress=it }
+   val title=label(card,"",13)
+   val jobProgress=if(job.stage.active) progress(card).apply {
+    visibility=if(job.percent==null) View.GONE else View.VISIBLE
+   } else null
+   jobLabels[book.id]=JobBinding(job.stage,title,jobProgress)
   }
   val controls=row().also(card::addView)
   actionButton(controls,"Leer") { selectBook(book.folder);readBook(book.folder) }
@@ -455,10 +461,15 @@ class MainActivity : Activity() {
   }
  }
  private fun updateJobLabels() {
-  for ((id,label) in jobLabels) {
+  for ((id,binding) in jobLabels) {
    val job=jobs.read(id) ?: continue
    val elapsed=(System.currentTimeMillis()-job.startedAt).coerceAtLeast(0)
-   label.text=listOfNotNull(job.stage.label,narrator(job.voice)?.label,
+   val percent=job.percent
+   binding.progress?.let {
+    it.visibility=if(percent==null) View.GONE else View.VISIBLE
+    it.progress=percent ?: 0
+   }
+   binding.label.text=listOfNotNull(job.stage.label,narrator(job.voice)?.label,
     job.percent?.let { "$it% · ${job.completed}/${job.total} fragmentos" },
     time(elapsed).takeIf { job.stage.active },
     job.remainingSeconds?.let { "Estimado ${time(it*1000)}" },
@@ -693,7 +704,7 @@ class MainActivity : Activity() {
  private fun playbackSpeed() {
   val rates=floatArrayOf(.75f,1f,1.25f,1.5f,1.75f,2f)
   AlertDialog.Builder(this).setTitle("Velocidad de reproducción")
-   .setSingleChoiceItems(rates.map(::speedText).toTypedArray(),rates.indexOf(prefs.getFloat("playbackSpeed",1f))) { dialog,index ->
+   .setSingleChoiceItems(rates.map(::speedText).toTypedArray(),rates.asList().indexOf(prefs.getFloat("playbackSpeed",1f))) { dialog,index ->
     prefs.edit().putFloat("playbackSpeed",rates[index]).apply()
     playback?.changeSpeed(rates[index]);updatePlayback();dialog.dismiss()
    }.show()
@@ -728,7 +739,7 @@ class MainActivity : Activity() {
   val group=RadioGroup(this).apply { orientation=RadioGroup.VERTICAL }
   panel.addView(group)
   fun update() {
-   confirmation.text="${voice.label}\nNarración en español · WAV y MP3\n" +
+   confirmation.text="${voice.label}\nNarración en español · pausas de diálogo\nSalida WAV y MP3\n" +
     "Espacio libre: ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}"
   }
   val ids=narrators.map { View.generateViewId() }
@@ -763,13 +774,13 @@ class MainActivity : Activity() {
   render()
  }
  private fun chooseRegeneration(book:LibraryBook) {
-  val eligible=neuralNarrators.filter { File(neuralParts(book.folder,it.id),"chunks.json").isFile }
+  val eligible=neuralNarrators.filter { File(latestNeuralParts(book.folder,it.id),"chunks.json").isFile }
   if(eligible.isEmpty()) { toast("Convierte primero con esta versión para guardar los fragmentos");return }
   AlertDialog.Builder(this).setTitle("Grabación que quieres reparar")
    .setItems(eligible.map { it.label }.toTypedArray()) { _,index ->
     val voice=eligible[index]
     try {
-     val chunks=org.json.JSONArray(File(neuralParts(book.folder,voice.id),"chunks.json").readText())
+     val chunks=org.json.JSONArray(File(latestNeuralParts(book.folder,voice.id),"chunks.json").readText())
      val labels=Array(chunks.length()) { n -> "${n+1}. ${chunks.getString(n)}" }
      AlertDialog.Builder(this).setTitle("Regenerar fragmento").setItems(labels) { _,n ->
       startConversion(book,voice.id,n)
@@ -950,19 +961,54 @@ class MainActivity : Activity() {
    val stats=label(panel,"",16)
    val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=pages.size};panel.addView(bar)
    val spread=LinearLayout(this).apply{orientation=0};panel.addView(spread,LinearLayout.LayoutParams(-1,0,1f))
-   fun pageView():TextView=TextView(this).apply{textSize=18f;setTextColor(ink());typeface=android.graphics.Typeface.SERIF;setPadding(dp(10),dp(10),dp(10),dp(10));setTextIsSelectable(true)}
+   fun pageView():TextView=TextView(this).apply{typeface=android.graphics.Typeface.SERIF;setPadding(dp(10),dp(10),dp(10),dp(10));setTextIsSelectable(true)}
    val left=pageView();val right=pageView()
+   fun styleReader() {
+    val theme=prefs.getString("readerTheme","default")
+    val background=when(theme) {"light"->Color.parseColor("#FFFBF4");"sepia"->Color.parseColor("#F1E2C6");"dark"->Color.parseColor("#211A17");else->paper()}
+    val foreground=when(theme) {"light","sepia"->Color.parseColor("#50372E");"dark"->Color.parseColor("#F8F2E7");else->ink()}
+    panel.setBackgroundColor(background)
+    stats.setTextColor(foreground)
+    for(view in listOf(left,right)) {
+     view.setTextColor(foreground)
+     view.textSize=prefs.getFloat("readerSize",18f)
+     view.setLineSpacing(0f,prefs.getFloat("readerLineHeight",1.25f))
+    }
+   }
+   styleReader()
    val ls=ScrollView(this).apply{addView(left)};val rs=ScrollView(this).apply{addView(right)}
    spread.addView(ls,LinearLayout.LayoutParams(0,-1,1f));spread.addView(rs,LinearLayout.LayoutParams(0,-1,1f))
    fun update(){left.text=pages[index];right.text=pages.getOrNull(index+1)?:"";rs.visibility=if(doublePage)android.view.View.VISIBLE else android.view.View.GONE;ls.scrollTo(0,0);rs.scrollTo(0,0);stats.text="Página ${index+1} de ${pages.size} · ${pages.size-index-1} restantes";bar.progress=index+1;prefs.edit().putInt("read:"+f.name,index).putInt("pages:"+f.name,pages.size).apply()}
    val controls=LinearLayout(this).apply{orientation=0};panel.addView(controls)
    button(controls,"Anterior"){index=(index-if(doublePage)2 else 1).coerceAtLeast(0);update()}
    button(controls,"Siguiente"){index=(index+if(doublePage)2 else 1).coerceAtMost(pages.lastIndex);update()}
-   button(panel,"Una / dos páginas"){doublePage=!doublePage;update()}
-   button(panel,"Buscar texto"){val q=EditText(this).apply{hint="Palabra o frase"};android.app.AlertDialog.Builder(this).setTitle("Buscar en libro").setView(q).setPositiveButton("Buscar"){_,_->val term=q.text.toString().trim();val found=if(term.isEmpty())-1 else pages.indices.firstOrNull{pages[it].contains(term,true)}?:-1;if(found>=0){index=found;update()}else toast("Sin coincidencias")}.setNegativeButton("Cancelar",null).show()}
-   button(panel,"Nota de página"){val key="note:"+f.name+":"+index;val note=EditText(this).apply{setText(prefs.getString(key,""))};android.app.AlertDialog.Builder(this).setTitle("Anotación").setView(note).setPositiveButton("Guardar"){_,_->prefs.edit().putString(key,note.text.toString()).apply()}.setNegativeButton("Cancelar",null).show()}
-   button(panel,"Guardar marcador"){prefs.edit().putInt("mark:"+f.name,index).apply();toast("Marcador guardado")}
-   button(panel,"Ir al marcador"){index=prefs.getInt("mark:"+f.name,index).coerceIn(0,pages.lastIndex);update()}
+   val tools=row().also(panel::addView)
+   actionButton(tools,"Vista") {
+    val options=arrayOf("Una / dos páginas","Tema del lector","Tamaño de letra","Interlineado")
+    AlertDialog.Builder(this).setTitle("Visualización").setItems(options) { _,option ->
+     when(option) {
+      0 -> {doublePage=!doublePage;update()}
+      1 -> AlertDialog.Builder(this).setTitle("Tema del lector").setItems(arrayOf("Usar tema de la app","Claro","Sepia","Oscuro")) { _,n ->
+       prefs.edit().putString("readerTheme",arrayOf("default","light","sepia","dark")[n]).apply();styleReader()
+      }.show()
+      2 -> AlertDialog.Builder(this).setTitle("Tamaño de letra").setItems(arrayOf("16 sp","18 sp","22 sp","26 sp","32 sp")) { _,n ->
+       prefs.edit().putFloat("readerSize",floatArrayOf(16f,18f,22f,26f,32f)[n]).apply();styleReader()
+      }.show()
+      3 -> AlertDialog.Builder(this).setTitle("Interlineado").setItems(arrayOf("Compacto","Cómodo","Amplio")) { _,n ->
+       prefs.edit().putFloat("readerLineHeight",floatArrayOf(1.1f,1.25f,1.5f)[n]).apply();styleReader()
+      }.show()
+     }
+    }.show()
+   }
+   actionButton(tools,"Buscar"){val q=EditText(this).apply{hint="Palabra o frase"};android.app.AlertDialog.Builder(this).setTitle("Buscar en libro").setView(q).setPositiveButton("Buscar"){_,_->val term=q.text.toString().trim();val found=if(term.isEmpty())-1 else pages.indices.firstOrNull{pages[it].contains(term,true)}?:-1;if(found>=0){index=found;update()}else toast("Sin coincidencias")}.setNegativeButton("Cancelar",null).show()}
+   val annotations=row().also(panel::addView)
+   actionButton(annotations,"Nota"){val key="note:"+f.name+":"+index;val note=EditText(this).apply{setText(prefs.getString(key,""))};android.app.AlertDialog.Builder(this).setTitle("Anotación").setView(note).setPositiveButton("Guardar"){_,_->prefs.edit().putString(key,note.text.toString()).apply()}.setNegativeButton("Cancelar",null).show()}
+   actionButton(annotations,"Marcador") {
+    AlertDialog.Builder(this).setTitle("Marcador de lectura").setItems(arrayOf("Guardar posición","Ir al marcador")) { _,choice ->
+     if(choice==0) {prefs.edit().putInt("mark:"+f.name,index).apply();toast("Marcador guardado")}
+     else {index=prefs.getInt("mark:"+f.name,index).coerceIn(0,pages.lastIndex);update()}
+    }.show()
+   }
    update()
    val dialog=android.app.Dialog(this);dialog.setContentView(panel);dialog.setOnDismissListener{render()};dialog.show();dialog.window?.setLayout(-1,-1)
   }catch(e:Exception){toast(e.message?:"No se pudo abrir el libro")}
@@ -988,7 +1034,40 @@ class MainActivity : Activity() {
   if(result!=RESULT_OK) return
   val uri=data?.data?:return
   if(request==11){ val source=exportFile; if(source==null||!source.isFile){toast("Selecciona nuevamente el audio");return}; Thread{try{contentResolver.openOutputStream(uri)!!.use{out->source.inputStream().use{it.copyTo(out)}};runOnUiThread{toast("Audio guardado")}}catch(e:Exception){runOnUiThread{toast(e.message?:"Error")}}}.start(); return }
-  if(request==12){try{val tmp=File(filesDir,"pocket-reference.tmp");contentResolver.openInputStream(uri)!!.use{input->tmp.outputStream().use{out->val buf=ByteArray(8192);var total=0;while(true){val count=input.read(buf);if(count<0)break;total+=count;require(total<=4000000){"Referencia demasiado grande"};out.write(buf,0,count)}}};PocketReference.read(tmp);require(tmp.renameTo(File(filesDir,"pocket-reference.wav"))){"No se pudo guardar referencia"};toast("Referencia autorizada guardada")}catch(e:Exception){toast(e.message?:"Referencia inválida")};return}
+  if(request==12) {
+   if(ConversionJobs.activeBook!=null) { toast("Espera a que termine la conversión");return }
+   preview.stop()
+   work.execute {
+    val result=runCatching {
+     val tmp=File.createTempFile("reference-", ".tmp",filesDir)
+     try {
+      val input=contentResolver.openInputStream(uri) ?: error("No se pudo abrir el WAV")
+      input.use { source ->
+       tmp.outputStream().use { out ->
+        val buffer=ByteArray(8192)
+        var size=0
+        while(true) {
+         val count=source.read(buffer)
+         if(count<0) break
+         size+=count
+         require(size<=4_000_000) { "Referencia demasiado grande" }
+         out.write(buffer,0,count)
+        }
+       }
+      }
+      PocketReference.read(tmp)
+      require(tmp.renameTo(File(filesDir,"pocket-reference.wav"))) { "No se pudo guardar la referencia" }
+     } finally { tmp.delete() }
+    }
+    refresh.post {
+     if(!isDestroyed) {
+      toast(result.exceptionOrNull()?.message ?: "Referencia autorizada guardada")
+      if(page==Page.SETTINGS) showPage(page)
+     }
+    }
+   }
+   return
+  }
   if(request!=10)return
   Thread {
    var folder:File?=null
@@ -997,10 +1076,11 @@ class MainActivity : Activity() {
     val f=File(docs,UUID.randomUUID().toString()).apply{mkdirs()}; folder=f
     val original=File(f,"original"); contentResolver.openInputStream(uri)!!.use { i->original.outputStream().use{i.copyTo(it)} }
     val text=DocumentText.read(original,name)
-    File(f,"text").writeText(text); File(f,"name").writeText(name)
+    File(f,"text").writeText(text)
     if(name.endsWith(".pdf",true))try{
      android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(original,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use{r->prefs.edit().putInt("pages:"+f.name,r.pageCount).apply();r.openPage(0).use{p->val bmp=android.graphics.Bitmap.createBitmap(240,(240f*p.height/p.width).toInt().coerceIn(1,600),android.graphics.Bitmap.Config.ARGB_8888);bmp.eraseColor(Color.WHITE);p.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);File(f,"cover.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bmp.recycle()}}
     }catch(_:Exception){}
+    File(f,"name").writeText(name)
     runOnUiThread { if(!isDestroyed){selectBook(f); showPage(Page.LIBRARY)} }
    }catch(e:Exception){folder?.deleteRecursively(); runOnUiThread{toast(e.message?:"Error de importación")}}
   }.start()

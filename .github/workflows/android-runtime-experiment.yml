@@ -102,7 +102,7 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          "$TOOLS/apksigner" verify "$APK"
+          "$TOOLS/apksigner" verify --print-certs "$APK"
           python3 scripts/verify-apk.py "$APK" --phonemizer unam
           (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" | tee APK.sha256)
       - name: Upload JVM test results
@@ -123,3 +123,76 @@ jobs:
           name: VoxNatural-UNAM-device-tests
           if-no-files-found: error
           path: app/build/outputs/apk/androidTest/debug/*.apk
+  instrumented:
+    name: Android 15 emulator acceptance
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 22
+    steps:
+      - name: Check virtualization
+        id: virtualization
+        run: |
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || true
+          fi
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::KVM is unavailable. Android device tests were compiled but could not be run here."
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.virtualization.outputs.available == 'true'
+        with:
+          name: experimental-android-runtime-2
+          path: runtime-apk
+      - uses: actions/download-artifact@v4
+        if: steps.virtualization.outputs.available == 'true'
+        with:
+          name: VoxNatural-UNAM-device-tests
+          path: test-apk
+      - name: Run Android tests offline
+        if: steps.virtualization.outputs.available == 'true'
+        run: |
+          mkdir -p qa-device
+          IMAGE='system-images;android-35;google_apis;x86_64'
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "emulator" "platform-tools" "$IMAGE"
+          AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+          echo no | "$AVDMANAGER" create avd --force --name voxnatural-qa --package "$IMAGE"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd voxnatural-qa -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-device/emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || kill "$emulator_pid" || true' EXIT
+          timeout 220 adb wait-for-device
+          timeout 200 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell getprop ro.product.cpu.abilist | tee qa-device/abis.txt
+          if ! grep -q arm64-v8a qa-device/abis.txt; then
+            echo "::notice::The emulator image cannot run ARM64 APKs. Instrumented execution requires an ARM64 device."
+            exit 0
+          fi
+          (cd runtime-apk && sha256sum -c APK.sha256)
+          adb install -g runtime-apk/app-debug.apk
+          adb install -g test-apk/*.apk
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell wm size 1440x2100
+          adb shell wm density 240
+          adb shell am instrument -w -e screenshots true -e class com.voxnatural.app.LibraryUiTest \
+            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/library.txt
+          grep -E '^OK \(' qa-device/library.txt
+          adb exec-out run-as com.voxnatural.app cat files/qa-library.png > qa-device/library-portrait.png
+          test -s qa-device/library-portrait.png
+          adb shell wm user-rotation lock 1
+          adb shell am instrument -w -e screenshots true -e class com.voxnatural.app.LibraryUiTest \
+            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/library-landscape.txt
+          grep -E '^OK \(' qa-device/library-landscape.txt
+          adb exec-out run-as com.voxnatural.app cat files/qa-library.png > qa-device/library-landscape.png
+          adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
+            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
+          grep -E '^OK \(' qa-device/synthesis.txt
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.virtualization.outputs.available == 'true'
+        with:
+          name: VoxNatural-Android-15-acceptance
+          path: qa-device/

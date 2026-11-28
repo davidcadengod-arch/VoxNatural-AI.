@@ -35,3 +35,14 @@ Corpus breve de escucha:
 ## Medición de referencia
 
 Durante audiolibros largos registra memoria máxima con `adb shell dumpsys meminfo com.voxnatural.app`, condición térmica con `adb shell dumpsys thermalservice`, bytes ocupados antes y después, y el tiempo de conversión frente a la duración del audio. Registra temperatura ambiente, estado de carga y pantalla. Usa esos resultados y la evaluación auditiva para comparar cambios de Beta 4 tras el cierre de Beta 3.
+
+## Rediseño y actualización desde la Beta 3 instalada
+
+El rediseño conserva el ID de aplicación, la biblioteca, las referencias y las claves de preferencias de la Beta 3. Android solo acepta una actualización sobre la instalación actual cuando coinciden los certificados de firma. Los APK de depuración de ejecuciones distintas de Actions pueden usar certificados diferentes.
+
+- Antes de instalar encima, compara las huellas con `apksigner verify --print-certs APK` para ambos APK y, si coinciden, usa la actualización normal. Con ADB, `adb install -r APK` conserva los datos. Si Android informa incompatibilidad de firma, conserva la instalación actual y usa un perfil de prueba o un APK firmado con la misma clave de la instalación existente.
+- En una instalación de depuración con datos importantes, se puede hacer una copia no destructiva de la biblioteca y las preferencias con `adb exec-out run-as com.voxnatural.app tar -cf - files/library shared_prefs > voxnatural-backup.tar`. Comprueba que `tar -tf voxnatural-backup.tar` enumere documentos, audios y preferencias. Si importaste un WAV de referencia, guárdalo también desde sus archivos originales o con `adb exec-out run-as com.voxnatural.app cat files/pocket-reference.wav > referencia-pocket.wav` y comprueba que el WAV sea válido.
+- En vertical, horizontal y pantalla dividida, prueba la barra de tareas visible, navegación por gestos y por botones. Toca cada destino y pausa/reanuda desde el minirreproductor. Abre el buscador con el teclado y comprueba que se puede cerrar sin dejar controles tapados.
+- Desde un libro terminado, pulsa Escuchar, anota la posición y minimiza. Cambia a Voces y Ajustes, apaga la pantalla y usa la notificación para pausar o reanudar. Comprueba la posición al expandir y reabrir la app. Prueba también una llamada y la desconexión de auriculares.
+- Importa un TXT, DOCX y PDF con Wi-Fi desactivado. Comprueba que el documento nuevo queda arriba incluso después de convertir un libro anterior. Inicia una conversión con PocketTTS, interrúmpela después de dos fragmentos, cierra la app y reanuda. Comprueba los formatos WAV/MP3, título, voz, duración, progreso y exportación.
+- Compara el corpus breve con la Beta 3 anterior, en particular los turnos de diálogo y la pausa después de interrogaciones. Califica cambios de entonación, ritmo y timbre mediante escucha en la tableta. Anota duración de conversión, memoria y temperatura con el mismo documento y voz.

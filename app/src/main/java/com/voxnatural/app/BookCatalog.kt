@@ -55,3 +55,17 @@ private val audioName = Regex("audio(?:-(-?[0-9]+))?\\.(?:mp3|wav)")
 
 internal fun neuralParts(folder: File, id: Int): File =
  File(folder, "neural-parts-$id-${if (USES_ESPEAK_DATA) "v7" else "unam-v1"}")
+
+internal fun checkpointFor(base: File, signature: String): File {
+ val original = File(base, "signature").takeIf(File::isFile)?.readText()
+ return if(original.isNullOrEmpty() || original==signature) base
+ else File(base.parentFile, "${base.name}-$signature")
+}
+
+internal fun latestNeuralParts(folder: File, id: Int): File {
+ val base=neuralParts(folder,id)
+ val recorded=File(folder,"parts-index-$id").takeIf(File::isFile)?.readText()
+ return if(recorded!=null && (recorded==base.name ||
+   recorded.startsWith("${base.name}-") && recorded.substringAfterLast('-').matches(Regex("[0-9a-f]{64}"))))
+  File(folder,recorded) else base
+}
