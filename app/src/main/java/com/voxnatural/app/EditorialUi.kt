@@ -10,16 +10,17 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.view.View
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.PathParser
 
 internal class EditorialTypography(context: Context) {
  val serif = Typeface.createFromAsset(context.assets, "fonts/SourceSerif4.ttf")
- val sans = Typeface.createFromAsset(context.assets, "fonts/Manrope.ttf")
- val bold = if (Build.VERSION.SDK_INT >= 28) Typeface.create(sans, 720, false)
-  else Typeface.create(sans,Typeface.BOLD)
+ private fun sansAt(context:Context,weight:Int):Typeface =
+  Typeface.Builder(context.assets,"fonts/Manrope.ttf")
+   .setFontVariationSettings("'wght' $weight").setWeight(weight).build()
+ val sans = sansAt(context,450)
+ val bold = sansAt(context,700)
 }
 
 internal enum class EditorialIcon(val outline: String) {

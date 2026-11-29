@@ -1652,12 +1652,25 @@ class MainActivity : Activity() {
   val source=runCatching { splitForTranslation(File(original.folder,"text").readText()) }.getOrNull()
   if(source.isNullOrEmpty()) { toast("No se encontró el texto original");return }
   var index=0
-  val panel=column().apply { setPadding(dp(14),dp(10),dp(14),dp(10)) }
-  val count=label(panel,"",14)
-  label(panel,"Original",20)
-  val left=label(panel,"",16).apply { setTextIsSelectable(true) }
-  label(panel,"Borrador en español",20)
-  val right=label(panel,"",16).apply { setTextIsSelectable(true) }
+  val panel=column().apply { setPadding(dp(19),dp(14),dp(19),dp(13)) }
+  val count=pill(panel,"")
+  val parallel=resources.configuration.screenWidthDp>=680
+  val split=if(parallel) row().apply { gravity=Gravity.TOP } else column()
+  panel.addView(split,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10);bottomMargin=dp(9) })
+  fun translationColumn(title:String,first:Boolean):TextView {
+   val card=column().apply {
+    background=rounded(navColor(),19f)
+    setPadding(dp(13),dp(12),dp(13),dp(13))
+   }
+   split.addView(card,(if(parallel) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2)).apply {
+    if(first && parallel) marginEnd=dp(10)
+    if(first && !parallel) bottomMargin=dp(9)
+   })
+   label(card,title,22)
+   return label(card,"",16).apply { setTextIsSelectable(true);setLineSpacing(0f,1.18f) }
+  }
+  val left=translationColumn("Original",true)
+  val right=translationColumn("Borrador en español",false)
   val warning=pill(panel,"Revisa las cifras de este segmento")
   fun show() {
    count.text="Segmento ${index+1} de ${source.size}"
@@ -1669,9 +1682,17 @@ class MainActivity : Activity() {
   actionButton(buttons,"Anterior") { if(index>0) { index--;show() } }
   actionButton(buttons,"Siguiente") { if(index<source.lastIndex) { index++;show() } }
   show()
-  AlertDialog.Builder(this).setTitle("Comparar documentos").setView(dialogScroll(panel))
+  val dialog=AlertDialog.Builder(this).setTitle("Comparar documentos").setView(dialogScroll(panel))
    .setNeutralButton("Leer original") { _,_->readBook(original.folder) }
-   .setPositiveButton("Leer traducción") { _,_->readBook(translated.folder) }.setNegativeButton("Cerrar",null).show()
+   .setPositiveButton("Leer traducción") { _,_->readBook(translated.folder) }.setNegativeButton("Cerrar",null).create()
+  dialog.show()
+  dialog.window?.let { window ->
+   window.setBackgroundDrawable(window.decorView.rounded(sand(),23f,palette.border))
+   if(parallel) window.setLayout(dp(minOf(760,resources.configuration.screenWidthDp-56)),-2)
+  }
+  for(action in listOf(AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE)) {
+   dialog.getButton(action).apply { setTextColor(palette.accent);isAllCaps=false;typeface=type.bold }
+  }
  }
 
  private val shelfColors get()=intArrayOf(0xff31584a.toInt(),0xff784652.toInt(),0xff40587b.toInt(),
