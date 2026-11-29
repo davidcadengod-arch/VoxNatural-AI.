@@ -13,8 +13,8 @@ android {
  compileSdk = 35
  androidResources { noCompress.addAll(listOf("onnx", "bin")) }
  defaultConfig {
-  applicationId = if (sideBySide.get()) "com.voxnatural.app.preview" else "com.voxnatural.app"
-  manifestPlaceholders["voxLabel"] = if (sideBySide.get()) "VoxNatural AI Pruebas" else "VoxNatural AI"
+  applicationId = if (sideBySide.get()) "com.voxnatural.app.beta4preview" else "com.voxnatural.app"
+  manifestPlaceholders["voxLabel"] = if (sideBySide.get()) "VoxNatural AI Beta 4" else "VoxNatural AI"
   minSdk = 26
   targetSdk = 35
   versionCode = 5

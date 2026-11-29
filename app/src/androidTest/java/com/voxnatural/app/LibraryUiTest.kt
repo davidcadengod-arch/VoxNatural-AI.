@@ -34,32 +34,39 @@ class LibraryUiTest {
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)) as MainActivity
    launch=activity
    instrumentation.waitForIdleSync()
+   if(InstrumentationRegistry.getArguments().getString("screenshots")=="true") {
+    instrumentation.uiAutomation.waitForIdle(600,4500)
+    val screenshot=instrumentation.uiAutomation.takeScreenshot()
+    File(context.filesDir,"qa-library.png").outputStream().use { out ->
+     assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG,100,out))
+    }
+    screenshot.recycle()
+   }
    instrumentation.runOnMainSync {
     val content=activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
     val views=flatten(content)
     val texts=views.filterIsInstance<TextView>().map { it.text.toString() }
     assertTrue(texts.contains("Mi biblioteca"))
     assertTrue(texts.indexOf("Segundo libro de prueba") in 0 until texts.indexOf("Primer libro de prueba"))
+    val navigation=views.first { it.tag=="vox.navigation" }
+    val actual=requireNotNull(ViewCompat.getRootWindowInsets(content))
+    val reserved=WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.tappableElement() or
+     WindowInsetsCompat.Type.mandatorySystemGestures()
+    assertTrue(content.paddingBottom>=actual.getInsetsIgnoringVisibility(reserved).bottom)
+    assertTrue(navigation.bottom<=content.height-content.paddingBottom)
     val bars=WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
     val ime=WindowInsetsCompat.Type.ime()
+    val tappable=WindowInsetsCompat.Type.tappableElement()
     ViewCompat.dispatchApplyWindowInsets(content,WindowInsetsCompat.Builder()
-     .setInsets(bars,Insets.of(7,21,9,64)).setVisible(bars,true).build())
-    assertEquals(64,content.paddingBottom)
+     .setInsets(bars,Insets.of(7,21,9,64)).setVisible(bars,true)
+     .setInsetsIgnoringVisibility(tappable,Insets.of(0,0,0,92)).build())
+    assertEquals(92,content.paddingBottom)
     assertEquals(7,content.paddingLeft)
     ViewCompat.dispatchApplyWindowInsets(content,WindowInsetsCompat.Builder()
      .setInsets(bars,Insets.of(7,21,9,64)).setVisible(bars,true)
      .setInsets(ime,Insets.of(0,0,0,180)).setVisible(ime,true).build())
     assertEquals(180,content.paddingBottom)
-    assertNotNull(views.find { it.tag=="vox.navigation" })
     ViewCompat.requestApplyInsets(content)
-   }
-   if(InstrumentationRegistry.getArguments().getString("screenshots")=="true") {
-    instrumentation.waitForIdleSync()
-    val screenshot=instrumentation.uiAutomation.takeScreenshot()
-    File(context.filesDir,"qa-library.png").outputStream().use { out ->
-     assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG,100,out))
-    }
-    screenshot.recycle()
    }
   } finally {
    launch?.let { instrumentation.runOnMainSync { it.finish() } }

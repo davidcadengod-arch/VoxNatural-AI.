@@ -130,6 +130,7 @@ jobs:
           gradle -PvoxPhonemizer=unam -PvoxSideBySide=true :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='com.voxnatural.app.beta4preview'"
           python3 scripts/verify-apk.py "$apk" --phonemizer unam
           mkdir -p standalone
           cp "$apk" standalone/VoxNatural-Pruebas.apk
@@ -166,12 +167,12 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.virtualization.outputs.available == 'true'
         with:
-          name: experimental-android-runtime-2
+          name: VoxNatural-UNAM-instalacion-paralela
           path: runtime-apk
       - uses: actions/download-artifact@v4
         if: steps.virtualization.outputs.available == 'true'
         with:
-          name: VoxNatural-UNAM-device-tests
+          name: VoxNatural-UNAM-pruebas-instalacion-paralela
           path: test-apk
       - name: Run Android tests offline
         if: steps.virtualization.outputs.available == 'true'
@@ -215,27 +216,29 @@ jobs:
             exit 0
           fi
           (cd runtime-apk && sha256sum -c APK.sha256)
-          adb install -g runtime-apk/app-debug.apk
+          adb install -g runtime-apk/VoxNatural-Pruebas.apk
           adb install -g test-apk/*.apk
+          package=com.voxnatural.app.beta4preview
+          instrument="$package.test/androidx.test.runner.AndroidJUnitRunner"
           adb shell cmd connectivity airplane-mode enable
           adb shell svc wifi disable
           adb shell wm size 1440x2100
           adb shell wm density 240
           adb shell am instrument -w -e screenshots true -e class com.voxnatural.app.LibraryUiTest \
-            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/library.txt
+            "$instrument" | tee qa-device/library.txt
           grep -E '^OK \(' qa-device/library.txt
-          adb exec-out run-as com.voxnatural.app cat files/qa-library.png > qa-device/library-portrait.png
+          adb exec-out run-as "$package" cat files/qa-library.png > qa-device/library-portrait.png
           test -s qa-device/library-portrait.png
           adb shell wm user-rotation lock 1
           adb shell am instrument -w -e screenshots true -e class com.voxnatural.app.LibraryUiTest \
-            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/library-landscape.txt
+            "$instrument" | tee qa-device/library-landscape.txt
           grep -E '^OK \(' qa-device/library-landscape.txt
-          adb exec-out run-as com.voxnatural.app cat files/qa-library.png > qa-device/library-landscape.png
+          adb exec-out run-as "$package" cat files/qa-library.png > qa-device/library-landscape.png
           adb shell am instrument -w -e isolatedPlayback true -e class com.voxnatural.app.PlaybackUiTest \
-            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/playback.txt
+            "$instrument" | tee qa-device/playback.txt
           grep -E '^OK \(' qa-device/playback.txt
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
-            com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
+            "$instrument" | tee qa-device/synthesis.txt
           grep -E '^OK \(' qa-device/synthesis.txt
       - uses: actions/upload-artifact@v4
         if: always() && steps.virtualization.outputs.available == 'true'

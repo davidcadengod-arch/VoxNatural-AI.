@@ -59,11 +59,15 @@ internal fun Activity.applyBookInsets(root: View, dark: Boolean) {
  val right = root.paddingRight
  val top = root.paddingTop
  val bottom = root.paddingBottom
+ val navigation = WindowInsetsCompat.Type.navigationBars() or
+  WindowInsetsCompat.Type.mandatorySystemGestures() or WindowInsetsCompat.Type.tappableElement()
+ val visibleAreas = WindowInsetsCompat.Type.systemBars() or navigation or
+  WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
  ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
-  val safe = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or
-   WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout() or
-   WindowInsetsCompat.Type.ime())
-  view.setPadding(left + safe.left, top + safe.top, right + safe.right, bottom + safe.bottom)
+  val visible = windowInsets.getInsets(visibleAreas)
+  val reserved = windowInsets.getInsetsIgnoringVisibility(navigation)
+  view.setPadding(left + maxOf(visible.left,reserved.left),top + maxOf(visible.top,reserved.top),
+   right + maxOf(visible.right,reserved.right),bottom + maxOf(visible.bottom,reserved.bottom))
   windowInsets
  }
  ViewCompat.requestApplyInsets(root)
