@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [moss, qwen06, qwen17, chatterbox, voxcpm, kitten-packed, kitten-full, zonos-keep2, zonos-full]
+        model: [moss, qwen06, qwen17, chatterbox, chatterbox-latam, voxcpm, kitten-packed, kitten-full, zonos-keep2, zonos-full]
     name: CPU ${{ matrix.model }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -38,7 +38,8 @@ jobs:
           case "$CASE" in
             moss)
               checkout OpenMOSS/MOSS-TTS-Nano dc75ef90620157bc73cd2950614c79b4eba3ee01
-              pip install onnxruntime sentencepiece huggingface_hub
+              pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.0 torchaudio==2.7.0
+              pip install huggingface_hub "$RUNNER_TEMP/source"
               ;;
             zonos-*)
               checkout Zyphra/Zonos3 a50e14117d99181ba7f28047b451ba03ba1a09a9
@@ -48,7 +49,7 @@ jobs:
               cmake --build "$graph/build" -j 4 --target zonos3-cli
               ;;
             *)
-              if [[ "$CASE" == chatterbox ]]; then
+              if [[ "$CASE" == chatterbox* ]]; then
                 pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
               else
                 pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
@@ -60,7 +61,7 @@ jobs:
                   sudo apt-get install -y sox libsox-dev
                   pip install "$RUNNER_TEMP/source"
                   ;;
-                chatterbox)
+                chatterbox*)
                   checkout resemble-ai/chatterbox ab55923c27757c90cfcc407baa57dc25a7d25217
                   pip install "$RUNNER_TEMP/source"
                   ;;

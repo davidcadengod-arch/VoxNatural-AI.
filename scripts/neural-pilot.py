@@ -25,7 +25,7 @@ SPEC.loader.exec_module(COMMON)
 REPOS = {m["repository"]: m for m in json.loads((ROOT / "docs/neural-inventory-2026-11.json").read_text())["models"]}
 QWEN = {"qwen06": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "qwen17": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"}
 CODES = {"qwen06": "A7F", "qwen17": "C6T", "moss": "N5J", "chatterbox": "V3B", "voxcpm": "R7Q",
-         "kitten-packed": "H8L", "kitten-full": "M2N", "zonos-keep2": "S9K", "zonos-full": "D4G"}
+         "chatterbox-latam": "E2S", "kitten-packed": "H8L", "kitten-full": "M2N", "zonos-keep2": "S9K", "zonos-full": "D4G"}
 
 
 def download(repo, entry, target):
@@ -68,10 +68,14 @@ def fetch(case, models):
             add("OpenMOSS-Team/" + suffix, Path(suffix))
     elif case == "voxcpm":
         add("openbmb/VoxCPM2")
-    elif case == "chatterbox":
-        names = {"ve.pt", "conds.pt", "t3_mtl23ls_v2.safetensors", "s3gen.pt",
-                 "grapheme_mtl_merged_expanded_v1.json", "Cangjie5_TC.json"}
-        add("ResembleAI/chatterbox", choose=lambda name: name in names)
+    elif case.startswith("chatterbox"):
+        shared = {"ve.pt", "conds.pt", "Cangjie5_TC.json"}
+        general = {"t3_mtl23ls_v2.safetensors", "s3gen.pt", "grapheme_mtl_merged_expanded_v1.json"}
+        add("ResembleAI/chatterbox", choose=lambda n: n in (shared | general if case=="chatterbox" else shared))
+        if case=="chatterbox-latam":
+            regional = {"t3_es_mx_latam.safetensors", "s3gen_v3.pt", "grapheme_mtl_merged_expanded_v1.json"}
+            add("ResembleAI/Chatterbox-Multilingual-es-mx-latam", choose=lambda n: n in regional,
+                remap={"s3gen_v3.pt": "s3gen.pt"})
     elif case.startswith("kitten-"):
         from huggingface_hub import HfApi
 
@@ -80,7 +84,7 @@ def fetch(case, models):
         add(repo, choose=lambda n: n in {"config.json", "LICENSE.md", weights, "speaker/model.safetensors"}
             or (n.startswith("lm/") and n.endswith((".json", ".txt"))))
         hub = HfApi().model_info(repo, revision=REPOS[repo]["revision"], files_metadata=True)
-        voices = {"voices/voices.json", "voices/es_spanish.npz"}
+        voices = {"voices/voices.json", "voices/es_spanish.npz", "voices/es_spanish.wav"}
         for entry in hub.siblings:
             if entry.rfilename in voices:
                 item = {"path": entry.rfilename, "bytes": entry.size, "git_blob_id": entry.blob_id}
@@ -88,6 +92,14 @@ def fetch(case, models):
                     item["hub_sha256"] = entry.lfs.sha256
                 REPOS[repo]["files"].append(item)
         add(repo, choose=lambda n: n in voices)
+        codec = "ResembleAI/chatterbox-turbo"
+        repository_cache = models / "hub" / ("models--" + codec.replace("/", "--"))
+        revision = REPOS[codec]["revision"]
+        add(codec, repository_cache / "snapshots" / revision,
+            choose=lambda n: n == "s3gen_meanflow.safetensors")
+        refs = repository_cache / "refs"
+        refs.mkdir(parents=True, exist_ok=True)
+        (refs / "main").write_text(revision)
     elif case.startswith("zonos-"):
         codec = "gguf/zac-keep2.gguf" if case.endswith("-keep2") else "gguf/zac.gguf"
         add("Zyphra/ZONOS3-Mini", choose=lambda n: n in {"gguf/backbone-ptq.gguf", codec},
@@ -138,10 +150,11 @@ def setup(case, models, source, threads):
             return chunks[0], rate
 
         return synthesize
-    if case == "chatterbox":
+    if case.startswith("chatterbox"):
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
-        runtime = ChatterboxMultilingualTTS.from_local(models, "cpu", t3_model="v2")
+        checkpoint = "v2" if case == "chatterbox" else "t3_es_mx_latam.safetensors"
+        runtime = ChatterboxMultilingualTTS.from_local(models, "cpu", t3_model=checkpoint)
         return lambda text: (runtime.generate(text, language_id="es").squeeze().cpu().numpy(), runtime.sr)
     if case == "voxcpm":
         from voxcpm import VoxCPM
@@ -152,7 +165,7 @@ def setup(case, models, source, threads):
     if case.startswith("kitten-"):
         from kittenml import KittenTTS
 
-        runtime = KittenTTS(str(models), device="cpu", weights=case.removeprefix("kitten-"))
+        runtime = KittenTTS(str(models), device="cpu", cache_dir=str(models / "hub"), weights=case.removeprefix("kitten-"))
         return lambda text: (runtime.generate(text, voice="SpanishAbuela", normalize=False), runtime.sample_rate)
     raise ValueError(case)
 
