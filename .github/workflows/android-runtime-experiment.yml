@@ -74,8 +74,6 @@ jobs:
         run: bash scripts/fetch-pocket-es.sh app/src/main/assets/pocket
       - name: Compile native MP3 encoder
         run: bash scripts/build-mp3.sh
-      - name: Build offline translation runtime
-        run: bash scripts/build-translation.sh
       - name: Fetch native source snapshots
         run: bash scripts/collect-native-source.sh 2.0.1 compliance/native-source
       - name: Collect dependency and license evidence
@@ -130,7 +128,7 @@ jobs:
           gradle -PvoxPhonemizer=unam -PvoxSideBySide=true :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='com.voxnatural.app.beta4editorial'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='com.voxnatural.app.integral'"
           python3 scripts/verify-apk.py "$apk" --phonemizer unam
           mkdir -p standalone
           cp "$apk" standalone/VoxNatural-Pruebas.apk
@@ -227,7 +225,7 @@ jobs:
       - name: Verify Android navigation and capture editorial screens
         if: steps.emulator.outputs.ready == 'true'
         run: |
-          package=com.voxnatural.app.beta4editorial
+          package=com.voxnatural.app.integral
           instrument="$package.test/androidx.test.runner.AndroidJUnitRunner"
           adb shell wm user-rotation lock 0
           adb shell am instrument -w -e screenshots true -e class com.voxnatural.app.LibraryUiTest \
@@ -259,7 +257,7 @@ jobs:
         if: always() && steps.emulator.outputs.ready == 'true'
         run: |
           mkdir -p qa-device/editorial
-          adb exec-out run-as com.voxnatural.app.beta4editorial tar -C files -cf - editorial-qa > editorial.tar
+          adb exec-out run-as com.voxnatural.app.integral tar -C files -cf - editorial-qa > editorial.tar
           if tar -tf editorial.tar >/dev/null 2>&1; then
             tar -xf editorial.tar -C qa-device/editorial --strip-components=1 --no-same-owner
           fi
@@ -272,7 +270,7 @@ jobs:
         if: ${{ !cancelled() && steps.emulator.outputs.ready == 'true' }}
         run: |
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
-            com.voxnatural.app.beta4editorial.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
+            com.voxnatural.app.integral.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
           grep -E '^OK \(' qa-device/synthesis.txt
       - uses: actions/upload-artifact@v4
         if: always() && steps.virtualization.outputs.available == 'true'

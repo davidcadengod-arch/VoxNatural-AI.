@@ -13,11 +13,11 @@ android {
  compileSdk = 35
  androidResources { noCompress.addAll(listOf("onnx", "bin")) }
  defaultConfig {
-  applicationId = if (sideBySide.get()) "com.voxnatural.app.beta4editorial" else "com.voxnatural.app"
-  manifestPlaceholders["voxLabel"] = if (sideBySide.get()) "VoxNatural AI Editorial" else "VoxNatural AI"
+  applicationId = if (sideBySide.get()) "com.voxnatural.app.integral" else "com.voxnatural.app"
+  manifestPlaceholders["voxLabel"] = if (sideBySide.get()) "VoxNatural AI Integral" else "VoxNatural AI"
   minSdk = 26
   targetSdk = 35
-  versionCode = 6
+  versionCode = 7
   versionName = "3.0-beta4"
   testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   ndk { abiFilters += "arm64-v8a" }

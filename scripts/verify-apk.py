@@ -43,8 +43,6 @@ def verify(path: Path, phonemizer: str) -> None:
     required.update(
         (
             "lib/arm64-v8a/libvoxmp3.so",
-            "lib/arm64-v8a/libvoxtranslate.so",
-            "assets/licenses/llama.cpp-MIT.txt",
             "assets/fonts/SourceSerif4.ttf",
             "assets/fonts/Manrope.ttf",
             "assets/licenses/SourceSerif4-OFL.txt",
@@ -61,6 +59,8 @@ def verify(path: Path, phonemizer: str) -> None:
     )
     with ZipFile(path) as apk:
         entries = {entry.filename: entry.file_size for entry in apk.infolist()}
+        if any("voxtranslate" in entry or "llama.cpp" in entry for entry in entries):
+            raise ValueError("Unexpected retired translation assets")
         missing = sorted(name for name in required if not entries.get(name))
         if missing:
             raise ValueError("Missing or empty APK entries: " + ", ".join(missing))

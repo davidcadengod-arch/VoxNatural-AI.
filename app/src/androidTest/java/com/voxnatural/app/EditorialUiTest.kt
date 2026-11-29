@@ -86,13 +86,9 @@ class EditorialUiTest {
     capture("05-book")
     click("Volver a Biblioteca")
     recordDraft(list[0])
-    openBook("El mapa de las mareas")
-    click("Traducir")
-    await { root -> text(root,"Borrador revisable") }
-    capture("10-translation")
-    click("Comparar con el original")
-    capture("10-translation-review")
-    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    openBook("El mapa de las mareas — Borrador en español")
+    await { root -> text(root,"Documento traducido") && text(root,"Leer original") }
+    capture("10-preserved-library")
     click("Voces")
     await { root -> description(root,"Muestra de PocketTTS") }
     capture("11-voices")

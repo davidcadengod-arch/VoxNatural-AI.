@@ -77,9 +77,52 @@ class OfflineAndroidTest {
   assertFalse(info.requestedPermissions.orEmpty().contains(Manifest.permission.INTERNET))
  }
 
- @Test fun translationRuntimeRejectsInvalidGguf()=withFixture("gguf") { bad ->
-  bad.writeText("Archivo inválido")
-  assertThrows(IllegalStateException::class.java) { LocalTranslator(bad).close() }
+ private fun epub(file:File,extra:Map<String,String> = emptyMap()) {
+  val entries=linkedMapOf(
+   "mimetype" to "application/epub+zip",
+   "META-INF/container.xml" to """<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>""",
+   "OPS/book.opf" to """<package xmlns:dc="http://purl.org/dc/elements/1.1/">
+     <metadata><dc:title>Atlas clínico</dc:title><dc:creator>Autora de prueba</dc:creator><dc:language>es-MX</dc:language></metadata>
+     <manifest>
+      <item id="rest" href="cap%20dos.xhtml" media-type="application/xhtml+xml"/>
+      <item id="first" href="cap-uno.xhtml" media-type="application/xhtml+xml"/>
+      <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+     </manifest>
+     <spine><itemref idref="first"/><itemref idref="rest"/></spine></package>""",
+   "OPS/cap-uno.xhtml" to """<html><body><h1>Consulta</h1><p>No tomó 2,5 mg &amp; descansó.</p><script>ignorar</script></body></html>""",
+   "OPS/cap dos.xhtml" to """<html><body><p>Seguimiento. 5 %.</p><table><tr><td>Dosis</td><td>1 mL</td></tr></table></body></html>""",
+   "OPS/nav.xhtml" to """<html xmlns:epub="http://www.idpf.org/2007/ops"><body>
+     <nav epub:type="toc"><ol><li><a href="cap%20dos.xhtml#x">Visita posterior</a></li></ol></nav></body></html>"""
+  )
+  ZipOutputStream(file.outputStream()).use { zip ->
+   (entries+extra).forEach { (name,content) ->
+    zip.putNextEntry(ZipEntry(name))
+    zip.write(content.toByteArray())
+    zip.closeEntry()
+   }
+  }
+ }
+
+ @Test fun readsEpubInSpineOrderAndPreservesClinicalValues()=withFixture("epub") { file ->
+  epub(file)
+  val book=DocumentText.prepare(file,"archivo.epub")
+  assertEquals("Atlas clínico",book.title)
+  assertEquals("Autora de prueba",book.author)
+  assertEquals("es-MX",book.language)
+  assertEquals(listOf("Consulta","Visita posterior"),book.chapters.map { it.title })
+  assertTrue(book.text.indexOf("No tomó 2,5 mg & descansó.") < book.chapters[1].offset)
+  assertTrue(book.text.substring(book.chapters[1].offset).startsWith("Seguimiento. 5 %."))
+  assertTrue(book.text.contains("Dosis\t1 mL"))
+  assertFalse(book.text.contains("ignorar"))
+ }
+
+ @Test fun rejectsTraversalAndProtectedEpubs()=withFixture("epub") { file ->
+  epub(file,mapOf("../escape.txt" to "fuga"))
+  assertThrows(IllegalArgumentException::class.java) { DocumentText.prepare(file,"archivo.epub") }
+  epub(file,mapOf("META-INF/rights.xml" to "<rights/>"))
+  assertThrows(IllegalArgumentException::class.java) { DocumentText.prepare(file,"archivo.epub") }
+  epub(file,mapOf("OPS/cap-uno.xhtml" to "<!DOCTYPE html [<!ENTITY x 'dato'>]><html><body>&x;</body></html>"))
+  assertThrows(Exception::class.java) { DocumentText.prepare(file,"archivo.epub") }
  }
 
  @Test fun synthesizesKokoro() = synthesize(28)

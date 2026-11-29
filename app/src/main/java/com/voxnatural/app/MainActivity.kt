@@ -37,7 +37,7 @@ class MainActivity : Activity() {
  private enum class Page(val title: String, val icon: EditorialIcon? = null) {
   LIBRARY("Biblioteca", EditorialIcon.LIBRARY), PLAYER("Reproductor", EditorialIcon.HEADPHONES),
   VOICES("Voces", EditorialIcon.WAVE), SETTINGS("Ajustes", EditorialIcon.SETTINGS),
-  BOOK("Libro"), COLLECTIONS("Colecciones"), TRANSLATION("Traducción")
+  BOOK("Libro"), COLLECTIONS("Colecciones")
  }
  private enum class Filter(val label: String) {
   ALL("Todos"), DOCUMENTS("Documentos"), AUDIO("Audiolibros"), PENDING("Pendientes"), FAVORITES("Favoritos")
@@ -85,15 +85,6 @@ class MainActivity : Activity() {
  private var filter = Filter.ALL
  private var activeCollection:String?=null
  private var coverTarget:String?=null
- private val translationPrefs by lazy { getSharedPreferences("translations",MODE_PRIVATE) }
- private val translationLabels=mutableMapOf<String,TextView>()
- private val observeTranslation=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
-  val notice=key?.let { translationPrefs.getString(it,null) }
-  if (notice!=null && page in setOf(Page.LIBRARY,Page.BOOK,Page.TRANSLATION)) {
-   if (notice=="Traducción lista") refreshContent()
-   else translationLabels[key]?.let { it.text=notice;it.visibility=View.VISIBLE }
-  }
- }
  private var search = ""
  private var libraryScroll = 0
  private var voiceStatus: TextView? = null
@@ -139,6 +130,7 @@ class MainActivity : Activity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   PDFBoxResourceLoader.init(applicationContext)
+  work.execute { retireTranslationAssets(filesDir) }
   val ambience=prefs.getString("libraryAmbience","contemporary") ?: "contemporary"
   appearance=ambience
   val dark = ambience=="night" || when (prefs.getString("appearance", if (prefs.contains("dark")) {
@@ -156,8 +148,8 @@ class MainActivity : Activity() {
   selected = (savedInstanceState?.getString("selectedId") ?: prefs.getString("selectedBook", null))
    ?.let { File(docs, it) }?.takeIf { File(it, "name").isFile }
   exportFile = savedInstanceState?.getString("exportPath")?.let(::File)
-  page = savedInstanceState?.getString("page")?.let(Page::valueOf) ?: Page.LIBRARY
-  returnPage = savedInstanceState?.getString("returnPage")?.let(Page::valueOf) ?: Page.LIBRARY
+  page = savedInstanceState?.getString("page")?.let { saved -> Page.entries.find { it.name==saved } } ?: Page.LIBRARY
+  returnPage = savedInstanceState?.getString("returnPage")?.let { saved -> Page.entries.find { it.name==saved } } ?: Page.LIBRARY
   libraryScroll = savedInstanceState?.getInt("libraryScroll") ?: 0
   search = savedInstanceState?.getString("search").orEmpty()
   activeCollection=savedInstanceState?.getString("collection")
@@ -235,7 +227,6 @@ class MainActivity : Activity() {
  override fun onStart() {
   super.onStart()
   jobPrefs.registerOnSharedPreferenceChangeListener(observeJobs)
-  translationPrefs.registerOnSharedPreferenceChangeListener(observeTranslation)
   bound = bindService(Intent(this, PlaybackService::class.java), connection, Context.BIND_AUTO_CREATE)
  }
  override fun onResume() { super.onResume(); if(page==Page.LIBRARY) render(); refresh.post(ticker) }
@@ -247,7 +238,6 @@ class MainActivity : Activity() {
  }
  override fun onStop() {
   jobPrefs.unregisterOnSharedPreferenceChangeListener(observeJobs)
-  translationPrefs.unregisterOnSharedPreferenceChangeListener(observeTranslation)
   if (bound) unbindService(connection)
   bound = false
   playback = null
@@ -261,7 +251,6 @@ class MainActivity : Activity() {
  @Deprecated("Preserves navigation for Android versions below 33")
  override fun onBackPressed() {
   if (page == Page.PLAYER) showPage(returnPage)
-  else if (page == Page.TRANSLATION) showPage(Page.BOOK)
   else if (page != Page.LIBRARY) showPage(Page.LIBRARY)
   else super.onBackPressed()
  }
@@ -275,7 +264,7 @@ class MainActivity : Activity() {
   voiceStatus = null
   jobLabels.clear()
   root.removeAllViews()
-  val tabPage=if(page in setOf(Page.BOOK,Page.COLLECTIONS,Page.TRANSLATION)) Page.LIBRARY else page
+  val tabPage=if(page in setOf(Page.BOOK,Page.COLLECTIONS)) Page.LIBRARY else page
   tabs.forEach { (item,pair) ->
    val (tab,caption)=pair
    val active=item==tabPage
@@ -293,7 +282,6 @@ class MainActivity : Activity() {
    Page.SETTINGS -> settingsPage()
    Page.BOOK -> bookPage()
    Page.COLLECTIONS -> collectionsPage()
-   Page.TRANSLATION -> translationPage()
   }
   val targetScroll = if (page == Page.LIBRARY) libraryScroll else 0
   scroll.post { if (page == target) scroll.scrollTo(0,targetScroll) }
@@ -308,7 +296,7 @@ class MainActivity : Activity() {
 
  private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
  private fun refreshContent() {
-  if(page==Page.LIBRARY) render() else if(page in setOf(Page.BOOK,Page.COLLECTIONS,Page.TRANSLATION,Page.SETTINGS)) {
+  if(page==Page.LIBRARY) render() else if(page in setOf(Page.BOOK,Page.COLLECTIONS,Page.SETTINGS)) {
    val offset=scroll.scrollY
    showPage(page)
    scroll.post { scroll.scrollTo(0,offset) }
@@ -544,7 +532,7 @@ class MainActivity : Activity() {
   startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
    type="*/*";addCategory(Intent.CATEGORY_OPENABLE)
    putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document","text/plain"))
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/epub+zip","text/plain"))
   },10)
  }
  private fun favorite(book: LibraryBook)=prefs.getBoolean("favorite:${book.id}",false)
@@ -552,7 +540,7 @@ class MainActivity : Activity() {
  private fun gridEnabled()=prefs.getBoolean("grid",resources.configuration.screenWidthDp>=600)
  private fun render() {
   if(page!=Page.LIBRARY || !::library.isInitialized) return
-  jobLabels.clear();translationLabels.clear()
+  jobLabels.clear()
   library.removeAllViews()
   val all=booksIn(docs)
   val books=all.filter { book ->
@@ -561,7 +549,7 @@ class MainActivity : Activity() {
     book.author.contains(query,true) || book.filename.contains(query,true)
    val category=when(filter) {
     Filter.ALL -> true
-    Filter.DOCUMENTS -> book.format in setOf("PDF","DOCX","TXT")
+    Filter.DOCUMENTS -> book.format in setOf("PDF","DOCX","TXT","EPUB")
     Filter.AUDIO -> book.recordings.isNotEmpty()
     Filter.PENDING -> book.recordings.isEmpty() || jobs.read(book.id)?.stage in
      setOf(ConversionStage.ERROR,ConversionStage.INTERRUPTED,ConversionStage.PAUSED)
@@ -642,7 +630,7 @@ class MainActivity : Activity() {
   }
   feature.addView(EmptyShelfArt(this),LinearLayout.LayoutParams(dp(218),dp(146)))
   label(feature,"Tu biblioteca está vacía",29).gravity=Gravity.CENTER
-  label(feature,"Sube un PDF, DOCX o TXT para leerlo o escucharlo.",14).gravity=Gravity.CENTER
+  label(feature,"Sube un PDF, DOCX, TXT o EPUB para leerlo o escucharlo.",14).gravity=Gravity.CENTER
   button(feature,"Subir mi primer libro",::pickDocument)
  }
  private fun resumeFeature(books:List<LibraryBook>,parent:LinearLayout,narrow:Boolean=false) {
@@ -813,7 +801,7 @@ class MainActivity : Activity() {
    setTextColor(if(accent) warmGold else ivory)
    if(!horizontal) gravity=Gravity.CENTER
   }
-  if(original!=null) onCover("Borrador de traducción",12,true)
+  if(original!=null) onCover("Documento traducido",12,true)
   onCover(book.title,if(horizontal) 38 else 31)
   onCover(book.author,15)
   if(details.isNotBlank()) onCover(details,13,true)
@@ -843,7 +831,8 @@ class MainActivity : Activity() {
   val actions=row().also(secondary::addView)
   body.addView(secondary)
   actionButton(actions,"Leer") { readBook(book.folder) }
-  actionButton(actions,if(original!=null) "Ver traducción" else "Traducir") { openTranslation(book) }
+  original?.let { source -> actionButton(actions,"Leer original") { readBook(source.folder) } }
+  translated?.let { draft -> actionButton(actions,"Leer traducción guardada") { readBook(draft.folder) } }
   actionButton(actions,"Colección") { editCollection(book) }
   if(job!=null) conversionStatus(book,job)
   val chapters=chaptersForBook(book,job?.voice ?: recording?.narratorId)
@@ -913,17 +902,22 @@ class MainActivity : Activity() {
   }
  }
  private fun sourceOf(book:LibraryBook):String? = runCatching {
+  File(book.folder,"language").takeIf { it.isFile && it.length()<=4096 }?.readText()?.trim()
+   ?.takeIf(String::isNotBlank)?.let { return@runCatching it }
   val language=File(book.folder,"translation-settings").takeIf(File::isFile)
    ?.bufferedReader()?.use { it.readLine() }
-  val manual=SourceLanguage.entries.firstOrNull { it!=SourceLanguage.AUTO && it.name==language }
-  if(manual!=null) return@runCatching manual.label
+  val manual=mapOf("EN" to "Inglés","JA" to "Japonés","ZH" to "Chino","KO" to "Coreano")[language]
+  if(manual!=null) return@runCatching manual
   val excerpt=File(book.folder,"text").bufferedReader().use { input ->
    val head=CharArray(12_000)
    val count=input.read(head)
    if(count<=0) "" else String(head,0,count)
   }
-  val script=SourceLanguage.detect(excerpt)
-  if(script in setOf(SourceLanguage.KO,SourceLanguage.ZH,SourceLanguage.JA)) return@runCatching script.label
+  when {
+   Regex("[\\p{IsHangul}]").containsMatchIn(excerpt) -> return@runCatching "Coreano"
+   Regex("[\\p{IsKatakana}\\p{IsHiragana}]").containsMatchIn(excerpt) -> return@runCatching "Japonés"
+   Regex("[\\p{IsHan}]").containsMatchIn(excerpt) -> return@runCatching "Idioma con escritura han"
+  }
   val spanish=Regex("\\b(el|la|los|las|una|del|que|para|con|por)\\b",RegexOption.IGNORE_CASE).findAll(excerpt).count()
   val english=Regex("\\b(the|and|with|from|they|this|that|an|were|have)\\b",RegexOption.IGNORE_CASE).findAll(excerpt).count()
   when {
@@ -932,9 +926,10 @@ class MainActivity : Activity() {
    else -> null
   }
  }.getOrNull()
- private fun chaptersForBook(book:LibraryBook,voice:Int?,before:Int=Int.MAX_VALUE):List<String> =
-  if(voice==null || voice<0) emptyList() else readChapterTitles(latestNeuralParts(book.folder,voice))
-   .filter { it.first<before }.map { it.second }
+ private fun chaptersForBook(book:LibraryBook,voice:Int?):List<String> {
+  val audio=if(voice==null || voice<0) emptyList() else readChapterTitles(latestNeuralParts(book.folder,voice))
+  return if(audio.isNotEmpty()) audio.map { it.second } else preparedChapters(book.folder).map { it.title }
+ }
  private fun updateJobLabels() {
   for ((id,binding) in jobLabels) {
    val job=jobs.read(id) ?: continue
@@ -975,7 +970,7 @@ class MainActivity : Activity() {
    "Editar título y autor" to { editBook(book.folder) },
    "Cambiar portada" to { chooseCustomCover(book) },
    "Guardar en colección" to { editCollection(book) },
-   "Traducción offline" to { openTranslation(book) },
+   "Exportar texto preparado" to { exportText(book) },
    (if(favorite(book)) "Quitar de favoritos" else "Añadir a favoritos") to {
     prefs.edit().putBoolean("favorite:${book.id}",!favorite(book)).apply();refreshContent()
    },
@@ -993,11 +988,11 @@ class MainActivity : Activity() {
   }.show()
  }
  private fun confirmDelete(book: LibraryBook) {
-  if(ConversionJobs.activeBook==book.id || TranslationService.activeBook==book.id) { toast("Interrumpe primero la conversión");return }
+  if(ConversionJobs.activeBook==book.id) { toast("Interrumpe primero la conversión");return }
   AlertDialog.Builder(this).setTitle("¿Eliminar «${book.title}»?")
    .setMessage("Se eliminarán el documento, los audios y los fragmentos guardados de este libro.")
    .setPositiveButton("Eliminar") { _,_ ->
-    if(ConversionJobs.activeBook==book.id || TranslationService.activeBook==book.id) { toast("Conversión en curso");return@setPositiveButton }
+    if(ConversionJobs.activeBook==book.id) { toast("Conversión en curso");return@setPositiveButton }
     if(playback?.file?.parentFile==book.folder) playback?.closeBook()
     if(selected==book.folder) {
      selected=null;prefs.edit().remove("selectedBook").apply()
@@ -1364,7 +1359,7 @@ class MainActivity : Activity() {
  private fun currentPocketMode()=PocketMode.read(prefs.getString("pocketMode",null))
 
  private fun startConversion(book:LibraryBook,id:Int,fragment:Int=-1,previous:BookConversion?=null) {
-  if(ConversionJobs.activeBook!=null || TranslationService.activeBook!=null) { toast("Ya hay un trabajo de voz o traducción en curso");return }
+  if(ConversionJobs.activeBook!=null) { toast("Ya hay una conversión en curso");return }
   preview.stop()
   selectBook(book.folder)
   startForegroundService(Intent(this,ConvertService::class.java).putExtra("id",book.id)
@@ -1513,195 +1508,16 @@ class MainActivity : Activity() {
   }
  }
 
- private fun openTranslation(book:LibraryBook) {
-  selectBook(book.folder);showPage(Page.TRANSLATION)
- }
- private fun translationPage() {
-  detailsHeader("Traducción offline",Page.BOOK)
-  val book=selectedBook() ?: return
-  val parent=linkedBook(book.folder,"translation-parent")
-  val original=parent ?: book
-  val draft=if(parent==null) linkedBook(original.folder,"translation-child") else book
-  val hero=section(root).apply {
-   background=editorialGradient(navColor(),sand(),27f)
-  }
-  val summary=row().also(hero::addView)
-  summary.addView(cover(original,79,112))
-  val description=column()
-  summary.addView(description,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(15) })
-  pill(description,"Original")
-  label(description,original.title,26)
-  val detected=sourceOf(original)
-  label(description,detected?.let { "Detectado · $it" } ?: "Idioma por determinar",13)
-  label(description,"Destino · Español",14)
-  val model=section(root)
-  label(model,"Modelo local",25)
-  label(model,"Qwen2.5-1.5B · GGUF Q4_K_M",14)
-  val ready=TranslationModel.file(this).length()==TranslationModel.SIZE
-  pill(model,if(ready) "Instalado · funciona sin conexión" else "Modelo opcional · 1,12 GB",if(ready) palette.success else palette.accent)
-  if(!ready) {
-   actionButton(model,"Importar modelo",action=::pickTranslationModel)
-   actionButton(model,"Abrir descarga oficial",action=::openTranslationDownload)
-  }
-  val workflow=section(root)
-  label(workflow,"Borrador revisable",25)
-  label(workflow,"La traducción experimental puede omitir texto o alterar cifras y horas. Comprueba el borrador con el original.",14)
-  translationLabels[original.id]=label(workflow,translationPrefs.getString(original.id,"").orEmpty(),14).apply {
-   visibility=if(text.isBlank()) View.GONE else View.VISIBLE
-   accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
-  }
-  if(ready && TranslationService.activeBook!=original.id) button(workflow,"Configurar traducción") { configureTranslation(original) }
-  actionButton(workflow,"Opciones de traducción") { translationMenu(original) }
-  if(draft!=null) {
-   label(workflow,draft.title,21)
-   actionButton(workflow,"Comparar con el original") { compareText(original,draft) }
-   actionButton(workflow,"Leer borrador") { readBook(draft.folder) }
-   actionButton(workflow,"Convertir en audiolibro") { selectBook(draft.folder);chooseVoice(draft) }
-  }
- }
- private fun translationMenu(book:LibraryBook) {
-  val actions=linkedMapOf<String,()->Unit>()
-  val current=TranslationService.activeBook
-  if(current==book.id) actions["Interrumpir traducción"]={
-   startService(Intent(this,TranslationService::class.java).setAction(TranslationService.CANCEL).putExtra("id",book.id))
-  } else {
-   val settings=File(book.folder,"translation-settings").takeIf(File::isFile)?.readText()
-   if(settings!=null) actions["Reanudar con el mismo glosario"]={
-    launchTranslation(book,SourceLanguage.entries.find { it.name==settings.substringBefore('\n') } ?: SourceLanguage.AUTO,
-     settings.substringAfter('\n',""))
-   }
-   actions["Configurar traducción a español"]={ configureTranslation(book) }
-  }
-  linkedBook(book.folder,"translation-child")?.let { translated ->
-   actions["Leer en español"]={ readBook(translated.folder) }
-   actions["Comparar original y traducción"]={ compareText(book,translated) }
-   actions["Exportar texto traducido"]={ exportText(translated) }
-   actions["Convertir traducción a audio"]={ selectBook(translated.folder);chooseVoice(translated) }
-  }
-  linkedBook(book.folder,"translation-parent")?.let { original ->
-   actions["Leer original"]={ readBook(original.folder) }
-   actions["Comparar original y traducción"]={ compareText(original,book) }
-   actions["Exportar texto traducido"]={ exportText(book) }
-  }
-  val entries=actions.entries.toList()
-  val status=translationPrefs.getString(book.id,null)
-  AlertDialog.Builder(this).setTitle(status ?: "Traducción offline").setItems(entries.map { it.key }.toTypedArray()) { _,index ->
-   entries[index].value()
-  }.show()
- }
-
  private fun linkedBook(folder:File,key:String):LibraryBook?=runCatching {
   val id=File(folder,key).readText()
-  if(!TranslationService.BOOK_ID.matches(id)) null else libraryBook(File(docs,id))
+  if(!bookIdPattern.matches(id)) null else libraryBook(File(docs,id))
  }.getOrNull()
 
- private fun configureTranslation(book:LibraryBook) {
-  if(TranslationModel.file(this).length()!=TranslationModel.SIZE) {
-   AlertDialog.Builder(this).setTitle("Modelo de traducción offline")
-    .setMessage("Instala el archivo GGUF oficial (1,12 GB). Sirve para los cuatro idiomas. Después de importarlo, la aplicación traduce sin conexión.")
-    .setPositiveButton("Importar archivo") { _,_->pickTranslationModel() }
-    .setNeutralButton("Abrir descarga oficial") { _,_->openTranslationDownload() }
-    .setNegativeButton("Cancelar",null).show()
-   return
-  }
-  val panel=column().apply { setPadding(dp(16),dp(10),dp(16),dp(10)) }
-  label(panel,"Idioma del original",16)
-  val choices=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-   SourceLanguage.entries.map { it.label }) }
-  panel.addView(choices)
-  val glossary=EditText(this).apply { hint="Glosario opcional: término original = español";maxLines=5 }
-  panel.addView(glossary)
-  AlertDialog.Builder(this).setTitle("Traducir «${book.title}»").setView(dialogScroll(panel))
-   .setMessage("El resultado es un borrador. Comprueba las referencias horarias, las cifras y la terminología en la comparación con el original.")
-   .setPositiveButton("Traducir") { _,_-> launchTranslation(book,SourceLanguage.entries[choices.selectedItemPosition],glossary.text.toString()) }
-   .setNegativeButton("Cancelar",null).show()
- }
- private fun launchTranslation(book:LibraryBook,language:SourceLanguage,glossary:String) {
-  if(glossary.length>650) { toast("El glosario de este trabajo admite 650 caracteres");return }
-  if(TranslationService.activeBook!=null || ConversionJobs.activeBook!=null) {
-   toast("Espera a que termine el trabajo actual de traducción o síntesis");return
-  }
-  preview.stop()
-  startForegroundService(Intent(this,TranslationService::class.java).putExtra("id",book.id)
-   .putExtra("source",language.name).putExtra("glossary",glossary))
- }
-
- private fun openTranslationDownload() {
-  runCatching { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(TranslationModel.URL))) }
-   .onFailure { toast("No hay un navegador disponible") }
- }
- private fun pickTranslationModel() {
-  if(TranslationService.activeBook!=null) { toast("Espera a que termine la traducción");return }
-  startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
-   .addCategory(Intent.CATEGORY_OPENABLE),14)
- }
- private fun importTranslationModel(uri:android.net.Uri) {
-  work.execute {
-   val result=runCatching {
-    val input=contentResolver.openInputStream(uri) ?: error("No se pudo abrir el modelo")
-    input.use { TranslationModel.install(applicationContext,it) }
-   }
-   refresh.post { if(!isDestroyed) {
-    toast(result.exceptionOrNull()?.message ?: "Modelo instalado y verificado")
-    if(page==Page.SETTINGS || page==Page.TRANSLATION) refreshContent()
-   } }
-  }
- }
  private fun exportText(book:LibraryBook) {
   exportFile=File(book.folder,"text")
   startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
    .putExtra(Intent.EXTRA_TITLE,"${book.title}.txt").addCategory(Intent.CATEGORY_OPENABLE),13)
  }
- private fun compareText(original:LibraryBook,translated:LibraryBook) {
-  val signature=runCatching { File(translated.folder,"translation-checkpoint").readText() }.getOrNull()
-  if(signature==null || !signature.matches(Regex("[0-9a-f]{64}"))) { toast("Comparación no disponible");return }
-  val checkpoint=File(original.folder,"translation/$signature")
-  val source=runCatching { splitForTranslation(File(original.folder,"text").readText()) }.getOrNull()
-  if(source.isNullOrEmpty()) { toast("No se encontró el texto original");return }
-  var index=0
-  val panel=column().apply { setPadding(dp(19),dp(14),dp(19),dp(13)) }
-  val count=pill(panel,"")
-  val parallel=resources.configuration.screenWidthDp>=680
-  val split=if(parallel) row().apply { gravity=Gravity.TOP } else column()
-  panel.addView(split,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10);bottomMargin=dp(9) })
-  fun translationColumn(title:String,first:Boolean):TextView {
-   val card=column().apply {
-    background=rounded(navColor(),19f)
-    setPadding(dp(13),dp(12),dp(13),dp(13))
-   }
-   split.addView(card,(if(parallel) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2)).apply {
-    if(first && parallel) marginEnd=dp(10)
-    if(first && !parallel) bottomMargin=dp(9)
-   })
-   label(card,title,22)
-   return label(card,"",16).apply { setTextIsSelectable(true);setLineSpacing(0f,1.18f) }
-  }
-  val left=translationColumn("Original",true)
-  val right=translationColumn("Borrador en español",false)
-  val warning=pill(panel,"Revisa las cifras de este segmento")
-  fun show() {
-   count.text="Segmento ${index+1} de ${source.size}"
-   left.text=source[index].output(source[index].content)
-   right.text=runCatching { File(checkpoint,"$index.txt").readText() }.getOrDefault("Segmento no disponible")
-   warning.visibility=if(hasDifferentWrittenNumbers(left.text.toString(),right.text.toString())) View.VISIBLE else View.GONE
-  }
-  val buttons=row().also(panel::addView)
-  actionButton(buttons,"Anterior") { if(index>0) { index--;show() } }
-  actionButton(buttons,"Siguiente") { if(index<source.lastIndex) { index++;show() } }
-  show()
-  val dialog=AlertDialog.Builder(this).setTitle("Comparar documentos").setView(dialogScroll(panel))
-   .setNeutralButton("Leer original") { _,_->readBook(original.folder) }
-   .setPositiveButton("Leer traducción") { _,_->readBook(translated.folder) }.setNegativeButton("Cerrar",null).create()
-  dialog.show()
-  dialog.window?.let { window ->
-   window.setBackgroundDrawable(window.decorView.rounded(sand(),23f,palette.border))
-   if(parallel) window.setLayout(dp(minOf(760,resources.configuration.screenWidthDp-56)),-2)
-  }
-  for(action in listOf(AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE)) {
-   dialog.getButton(action).apply { setTextColor(palette.accent);isAllCaps=false;typeface=type.bold }
-  }
- }
-
  private val shelfColors get()=intArrayOf(0xff31584a.toInt(),0xff784652.toInt(),0xff40587b.toInt(),
   0xff845a37.toInt(),0xff87534b.toInt())
  private val shelfIcons get()=listOf(EditorialIcon.SHELF,EditorialIcon.BOOK,EditorialIcon.HEADPHONES,EditorialIcon.HEART)
@@ -1839,13 +1655,6 @@ class MainActivity : Activity() {
      prefs.edit().putString("appearance",keys[index]).apply();recreate()
     }.show()
    }
-  }
-  settingsSection().also { block ->
-   label(block,"Traducción offline",23)
-   label(block,if(TranslationModel.file(this).length()==TranslationModel.SIZE) "Modelo multilingüe instalado"
-    else "Modelo opcional · 1,12 GB · inglés, japonés, chino y coreano",14)
-   actionButton(block,"Abrir descarga oficial",false,::openTranslationDownload)
-   actionButton(block,"Importar modelo GGUF verificado",false,::pickTranslationModel)
   }
   settingsSection().also { block ->
    label(block,"Voz y narración",23)
@@ -2069,9 +1878,8 @@ class MainActivity : Activity() {
   super.onActivityResult(request,result,data)
   if(result!=RESULT_OK) return
   val uri=data?.data?:return
-  if(request==14){importTranslationModel(uri);return}
   if(request==15) {
-   coverTarget?.takeIf(TranslationService.BOOK_ID::matches)?.let { libraryBook(File(docs,it)) }?.let { storeCover(it,uri) }
+   coverTarget?.takeIf(bookIdPattern::matches)?.let { libraryBook(File(docs,it)) }?.let { storeCover(it,uri) }
    coverTarget=null
    return
   }
@@ -2104,7 +1912,7 @@ class MainActivity : Activity() {
     refresh.post {
      if(!isDestroyed) {
       toast(result.exceptionOrNull()?.message ?: "Referencia autorizada guardada")
-      if(page==Page.SETTINGS || page==Page.TRANSLATION) refreshContent()
+      if(page==Page.SETTINGS) refreshContent()
      }
     }
    }
@@ -2114,11 +1922,33 @@ class MainActivity : Activity() {
   Thread {
    var folder:File?=null
    try{
-    val name=contentResolver.query(uri,null,null,null,null)?.use { c -> if(c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)) else null } ?: "Documento.txt"
+    val display=contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)
+     ?.use { c -> if(c.moveToFirst()) c.getString(0) else null }
+    val name=when {
+     display?.contains('.')==true -> display
+     contentResolver.getType(uri)=="application/epub+zip" -> "${display ?: "Libro"}.epub"
+     contentResolver.getType(uri)=="application/pdf" -> "${display ?: "Documento"}.pdf"
+     else -> "${display ?: "Documento"}.txt"
+    }
     val f=File(docs,UUID.randomUUID().toString()).apply{mkdirs()}; folder=f
-    val original=File(f,"original"); contentResolver.openInputStream(uri)!!.use { i->original.outputStream().use{i.copyTo(it)} }
-    val text=DocumentText.read(original,name)
-    File(f,"text").writeText(text)
+    val original=File(f,"original")
+    val input=contentResolver.openInputStream(uri) ?: error("No se pudo abrir el documento")
+    input.use { source ->
+     original.outputStream().buffered().use { output ->
+      val buffer=ByteArray(64*1024)
+      var copied=0L
+      while(true) {
+       val count=source.read(buffer)
+       if(count<0) break
+       copied+=count
+       require(copied<=DOCUMENT_BYTES) { "El documento supera 128 MiB" }
+       output.write(buffer,0,count)
+      }
+     }
+    }
+    val prepared=DocumentText.prepare(original,name)
+    File(f,"text").writeText(prepared.text)
+    prepared.saveMetadata(f)
     if(name.endsWith(".pdf",true))try{
      android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(original,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use{r->prefs.edit().putInt("pages:"+f.name,r.pageCount).apply();r.openPage(0).use{p->val bmp=android.graphics.Bitmap.createBitmap(240,(240f*p.height/p.width).toInt().coerceIn(1,600),android.graphics.Bitmap.Config.ARGB_8888);bmp.eraseColor(Color.WHITE);p.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);File(f,"cover.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bmp.recycle()}}
     }catch(_:Exception){}

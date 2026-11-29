@@ -51,7 +51,6 @@ class ConvertService:Service(){
    return START_NOT_STICKY
   }
   if(ConversionJobs.activeBook!=null) return START_NOT_STICKY
-  if(TranslationService.activeBook!=null) { stopSelf();return START_NOT_STICKY }
   val requested=i?.getStringExtra("id")
   if(requested==null || !requested.matches(Regex("[a-f0-9-]{36}"))){stopSelf();return START_NOT_STICKY}
   val folder=File(filesDir,"library/"+requested)
@@ -151,36 +150,39 @@ class ConvertService:Service(){
    if(!interrupted) parts.deleteRecursively()
  }
  private fun convertNeural(folder:File,sid:Int,fragment:Int){
-   val text=Pronunciation(this).apply(File(folder,"text").readText())
-   val (chunks, pauses)=segmentNeuralText(text)
+   val source=File(folder,"text").readText()
+   val pronunciation=Pronunciation(this)
+   val index=preparedChapters(folder)
+   val plan=planNarration(source,index,pronunciation::apply)
+   val (chunks,pauses,chapters)=plan
+   val text=pronunciation.apply(source)
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
    val profile=job.narration
    val mode=if(sid==300) job.pocketMode else PocketMode.ORIGINAL
    val narrationPauses=profile.pauses(chunks,pauses)
    val identity=if(profile==NarrationProfile.NEUTRAL && mode==PocketMode.ORIGINAL) text
     else "${profile.name}:${mode.name}\u0000$text"
-   val key=ConversionIdentity.key(identity,reference)
+   val indexedIdentity=if(index.isEmpty()) identity else
+    "chapter-spine-v1:" + index.joinToString(",") { it.offset.toString() } + "\u0000" + identity
+   val key=ConversionIdentity.key(indexedIdentity,reference)
    val parts=checkpointFor(neuralParts(folder,sid),key).apply{mkdirs()}
    val signature=File(parts,"signature")
    if(!signature.isFile || signature.readText()!=key) signature.writeText(key)
    File(folder,"parts-index-$sid").writeText(parts.name)
    File(parts,"chunks.json").writeText(org.json.JSONArray(chunks).toString())
-   val chapters=org.json.JSONObject()
-   var previous:String?=null
-   for((index,chunk) in chunks.withIndex()) {
-    val title=chapterHeading(chunk)
-    if(title!=null && title!=previous) {
-     chapters.put(index.toString(),title);previous=title
-    }
-   }
-   File(parts,"chapters.json").writeText(chapters.toString())
+   File(parts,"chapters.json").writeText(org.json.JSONObject(chapters.mapKeys { it.key.toString() }).toString())
    val pauseFile=File(parts,"progressive-pauses.tmp")
    pauseFile.writeText(narrationPauses.joinToString("\n"))
    require(pauseFile.renameTo(File(parts,"progressive-pauses")))
    val count=File(parts,"progressive-count.tmp")
    count.writeText(chunks.size.toString())
    require(count.renameTo(File(parts,"progressive-count")))
-   if(fragment>=0){require(fragment in chunks.indices){"Fragmento inexistente"};require(chunks.indices.filter{it!=fragment}.all{File(parts,it.toString()+".done").isFile && validNeuralWav(File(parts,it.toString()+".wav"))}){"Primero completa la conversión con la configuración actual"};File(parts,fragment.toString()+".done").delete()}
+   if(fragment>=0) {
+    require(fragment in chunks.indices) { "Fragmento inexistente" }
+    require(chunks.indices.filter { it!=fragment }.all { n ->
+     reusableFragment(File(parts,"$n.wav"),File(parts,"$n.done"))
+    }) { "Primero completa la conversión con la configuración actual" }
+   }
    var engine:NeuralVoice?=null
    try {
     progress(0,chunks.size)
@@ -188,7 +190,7 @@ class ConvertService:Service(){
      checkActive()
      val f=File(parts,"$index.wav")
      val done=File(parts,"$index.done")
-     if(done.isFile && validNeuralWav(f)){progress(index+1,chunks.size);continue}
+     if(index!=fragment && reusableFragment(f,done)){progress(index+1,chunks.size);continue}
      val started=SystemClock.elapsedRealtime()
      val voice=engine ?: NeuralVoice(this,sid,mode,profile).also { engine=it }
      done.delete()
@@ -196,8 +198,8 @@ class ConvertService:Service(){
      val staged=File(parts,"$index.wav.tmp")
      try {
       voice.generate(chunk,staged,reference?.first,reference?.second?:0)
-      require(validNeuralWav(staged) && staged.renameTo(f)){ "No se pudo confirmar el fragmento WAV" }
-      done.writeText("ok")
+      checkActive()
+      publishFragment(staged,f,done)
       progress(index+1,chunks.size,started)
      } finally { staged.delete() }
     }

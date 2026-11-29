@@ -69,3 +69,15 @@ internal fun latestNeuralParts(folder: File, id: Int): File {
    recorded.startsWith("${base.name}-") && recorded.substringAfterLast('-').matches(Regex("[0-9a-f]{64}"))))
   File(folder,recorded) else base
 }
+
+internal val bookIdPattern=Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+/** Retire only app-owned runtime downloads. Prepared texts and legacy links live in library/. */
+internal fun retireTranslationAssets(filesDir:File) {
+ val directory=File(filesDir.canonicalFile,"translation")
+ if(!directory.isDirectory || directory.canonicalFile!=directory.absoluteFile) return
+ directory.listFiles()?.forEach { file ->
+  if((file.name=="qwen2.5-q4.gguf" || file.name.matches(Regex("qwen-import-[0-9]+\\.tmp"))) &&
+   file.isFile && file.canonicalFile==file.absoluteFile) file.delete()
+ }
+}

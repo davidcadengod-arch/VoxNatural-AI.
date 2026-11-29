@@ -44,4 +44,25 @@ class WavValidationTest {
   assertFalse(validate(wav(frames = 0)))
   assertFalse(validate(wav(channels = 2)))
  }
+
+ @Test fun checksumsCatchChangesToPcmAndFailedReplacementPreservesValidAudio() {
+  val folder=kotlin.io.path.createTempDirectory("vox-wav-test").toFile()
+  try {
+   val staged=File(folder,"stage.wav").apply { writeBytes(wav()) }
+   val target=File(folder,"0.wav")
+   val marker=File(folder,"0.done")
+   publishFragment(staged,target,marker)
+   assertTrue(reusableFragment(target,marker))
+   staged.writeText("corrupt")
+   assertThrows(IllegalArgumentException::class.java) { publishFragment(staged,target,marker) }
+   assertTrue(reusableFragment(target,marker))
+   val changed=target.readBytes()
+   changed[changed.lastIndex]=1
+   target.writeBytes(changed)
+   assertTrue(validNeuralWav(target))
+   assertFalse(reusableFragment(target,marker))
+   marker.writeText("ok")
+   assertTrue(reusableFragment(target,marker))
+  } finally { folder.deleteRecursively() }
+ }
 }

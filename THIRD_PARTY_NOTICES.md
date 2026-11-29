@@ -49,11 +49,9 @@ The redesigned Android UI uses AndroidX Core 1.15.0 for Android window insets an
 
 The redesign relink check rebuilt libmp3lame 3.100 from the CI source archive, linked it to the published `mp3.o` and reproduced SHA-256 `a3ed7f2e23a1f25eb47d0a29c5f39e059b50c0e203c6c380fb7077d0a4aa3ecc` for `libvoxmp3.so`. The format and historical baseline remain LGPL-2.0-or-later for the library. The combined-app distribution review and the separate ONNX Runtime notices remain open.
 
-### Beta 4 offline translation
+### Historical Beta 4 translation
 
-llama.cpp is MIT at source revision `115deee8ecfbbacb1ab8a6137b62aac1f2f0724d` (source archive SHA-256 `3c7251a24a787a3d1e0417237f3ba7068ba6a64d5a25557ff4f8a1388b4efcbd`). The native build preserves the license and records the linked binary hash in the compliance artifact. [llama.cpp source](https://github.com/ggml-org/llama.cpp/tree/115deee8ecfbbacb1ab8a6137b62aac1f2f0724d)
-
-The optional Qwen2.5-1.5B-Instruct Q4_K_M GGUF is distributed by Qwen under Apache-2.0, revision `91cad51170dc346986eccefdc2dd33a9da36ead9`, SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`. It is imported separately and is not part of the APK. Preserve upstream notices in any separate model distribution. The existing unresolved redistribution items still apply. [Official model and terms](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9)
+The translation-specific llama.cpp library and optional Qwen model are retired in this build. Prior build attribution remains in the repository history at `d3298f6`. Legacy document links and the generated texts remain readable as library content.
 
 ### Editorial typography
 
