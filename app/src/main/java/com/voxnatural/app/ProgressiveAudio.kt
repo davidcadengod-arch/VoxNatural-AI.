@@ -25,14 +25,13 @@ internal class ProgressiveAudio(val directory:File, val voice:Int, val total:Int
   }
  }
 
- private val chapters by lazy {
-  runCatching {
-   val map=org.json.JSONObject(File(directory,"chapters.json").readText())
-   map.keys().asSequence().mapNotNull { key -> key.toIntOrNull()?.let { it to map.getString(key) } }
-    .sortedBy { it.first }.toList()
-  }.getOrDefault(emptyList())
- }
+ private val chapters by lazy { readChapterTitles(directory) }
  fun chapter(index:Int)=chapters.lastOrNull { it.first<=index }?.second
+ fun chapterPositions(merged:Boolean=false):List<Pair<Int,String>> = chapters.mapNotNull { (index,title) ->
+  at(index)?.let { fragment ->
+   (if(merged) positionInMergedAudio(fragment.start) else fragment.start) to title
+  }
+ }
  fun at(index:Int)=fragments.getOrNull(index)
  fun indexAt(position:Int):Int {
   val next=fragments.binarySearchBy(position) { it.start }
@@ -54,6 +53,13 @@ internal class ProgressiveAudio(val directory:File, val voice:Int, val total:Int
   }.getOrNull()
  }
 }
+
+internal fun readChapterTitles(directory:File):List<Pair<Int,String>> = runCatching {
+ val map=org.json.JSONObject(File(directory,"chapters.json").readText())
+ map.keys().asSequence().mapNotNull { key ->
+  key.toIntOrNull()?.takeIf { it>=0 }?.let { it to map.getString(key) }
+ }.sortedBy { it.first }.toList()
+}.getOrDefault(emptyList())
 
 internal fun chapterHeading(text:String):String? {
  val line=text.trim().substringBefore('\n').trim()

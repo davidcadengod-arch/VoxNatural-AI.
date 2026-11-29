@@ -53,6 +53,7 @@ class PlaybackService : Service() {
  internal val progressive get()=stream!=null
  internal val streamVoice get()=stream?.voice
  internal val chapter get()=stream?.chapter(streamIndex)
+ internal fun progressiveChapters()=stream?.chapterPositions().orEmpty()
  internal val streamMessage get()=when {
   stream==null || player!=null || !loading -> null
   bufferedOnce -> "Búfer agotado · esperando el siguiente fragmento"

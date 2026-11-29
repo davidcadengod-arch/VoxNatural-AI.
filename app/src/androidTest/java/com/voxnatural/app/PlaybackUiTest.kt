@@ -28,7 +28,8 @@ class PlaybackUiTest {
   val position=PlaybackService.positionKey(audio)
   val oldPath=prefs.getString("lastAudioPath",null)
   val oldPrompt=prefs.getBoolean("notificationPrompted",false)
-  prefs.edit().putBoolean("notificationPrompted",true).commit()
+  val oldGrid=prefs.all["grid"] as? Boolean
+  prefs.edit().putBoolean("notificationPrompted",true).putBoolean("grid",false).commit()
   File(folder,"name").writeText("Audiolibro de prueba.txt")
   File(folder,"text").writeText("Prueba de reproducción.")
   writeWave(audio)
@@ -37,11 +38,11 @@ class PlaybackUiTest {
    val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)) as MainActivity
    opened=activity
-   eventually(activity) { root -> click(root,"Escuchar") }
+   eventually(activity) { root -> click(root,"Escuchar Audiolibro de prueba") }
    eventually(activity) { root ->
-    texts(root).any { "00:22 total" in it } && texts(root).contains("Pausar")
+    texts(root).any { "00:22 total" in it } && allViews(root).any { it.contentDescription=="Pausar" && it.isShown }
    }
-   eventually(activity) { root -> click(root,"⌄  Minimizar reproductor") }
+   eventually(activity) { root -> click(root,"Minimizar reproductor") }
    eventually(activity) { root ->
     texts(root).contains("Mi biblioteca") && allViews(root).any { it.contentDescription=="Pausar audiolibro" && it.isShown }
    }
@@ -55,6 +56,7 @@ class PlaybackUiTest {
    context.stopService(Intent(context,PlaybackService::class.java))
    instrumentation.waitForIdleSync()
    prefs.edit().putString("lastAudioPath",oldPath).putBoolean("notificationPrompted",oldPrompt).remove(position).apply()
+   prefs.edit().apply { if(oldGrid==null) remove("grid") else putBoolean("grid",oldGrid) }.apply()
    folder.deleteRecursively()
   }
  }
@@ -65,11 +67,12 @@ class PlaybackUiTest {
   val folder=File(context.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }
   val parts=neuralParts(folder,300).apply { mkdirs() }
   val oldPrompt=prefs.getBoolean("notificationPrompted",false)
+  val oldGrid=prefs.all["grid"] as? Boolean
   val oldPath=prefs.getString("lastAudioPath",null)
   val oldVoice=prefs.getInt("lastStreamVoice",-1)
   val oldCheckpoint=prefs.getString("lastStreamCheckpoint",null)
   val position="progressive:${folder.name}:${parts.name}"
-  prefs.edit().putBoolean("notificationPrompted",true).commit()
+  prefs.edit().putBoolean("notificationPrompted",true).putBoolean("grid",false).commit()
   File(folder,"name").writeText("Beta 4 progresiva.txt")
   File(folder,"text").writeText("Primera página. Segunda página.")
   File(parts,"progressive-count").writeText("3")
@@ -102,6 +105,7 @@ class PlaybackUiTest {
     .remove(position).remove("$position:merged").apply()
    context.getSharedPreferences("jobs",Context.MODE_PRIVATE).edit().remove("book:${folder.name}").apply()
    ConversionJobs.activeBook=null
+   prefs.edit().apply { if(oldGrid==null) remove("grid") else putBoolean("grid",oldGrid) }.apply()
    folder.deleteRecursively()
   }
  }
@@ -117,7 +121,8 @@ class PlaybackUiTest {
  }
 
  private fun click(root:View,text:String):Boolean =
-  allViews(root).filterIsInstance<Button>().firstOrNull { it.isShown && it.text.toString()==text }?.performClick()==true
+  allViews(root).firstOrNull { it.isShown && it.isClickable &&
+   (it.contentDescription==text || it is Button && it.text.toString()==text) }?.performClick()==true
 
  private fun texts(root:View)=allViews(root).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
  private fun allViews(view:View):List<View> =

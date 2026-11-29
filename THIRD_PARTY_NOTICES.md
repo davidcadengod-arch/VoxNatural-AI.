@@ -54,3 +54,14 @@ The redesign relink check rebuilt libmp3lame 3.100 from the CI source archive, l
 llama.cpp is MIT at source revision `115deee8ecfbbacb1ab8a6137b62aac1f2f0724d` (source archive SHA-256 `3c7251a24a787a3d1e0417237f3ba7068ba6a64d5a25557ff4f8a1388b4efcbd`). The native build preserves the license and records the linked binary hash in the compliance artifact. [llama.cpp source](https://github.com/ggml-org/llama.cpp/tree/115deee8ecfbbacb1ab8a6137b62aac1f2f0724d)
 
 The optional Qwen2.5-1.5B-Instruct Q4_K_M GGUF is distributed by Qwen under Apache-2.0, revision `91cad51170dc346986eccefdc2dd33a9da36ead9`, SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`. It is imported separately and is not part of the APK. Preserve upstream notices in any separate model distribution. The existing unresolved redistribution items still apply. [Official model and terms](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9)
+
+### Editorial typography
+
+Source Serif 4 and Manrope are bundled offline under SIL Open Font License 1.1. The unmodified font files and their upstream license notices come from Google Fonts revision `5026800714d07231937d92eb4cceabf06e05d74e`. The binaries are bundled with the original copyright notices. The application marks and vector artwork are original to VoxNatural AI.
+
+| Font | SHA-256 of bundled font |
+| --- | --- |
+| Source Serif 4 | `97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b` |
+| Manrope | `3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6` |
+
+[Source Serif 4 license](https://github.com/google/fonts/blob/5026800714d07231937d92eb4cceabf06e05d74e/ofl/sourceserif4/OFL.txt) · [Manrope license](https://github.com/google/fonts/blob/5026800714d07231937d92eb4cceabf06e05d74e/ofl/manrope/OFL.txt)

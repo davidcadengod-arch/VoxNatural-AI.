@@ -130,7 +130,7 @@ jobs:
           gradle -PvoxPhonemizer=unam -PvoxSideBySide=true :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='com.voxnatural.app.beta4preview'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='com.voxnatural.app.beta4editorial'"
           python3 scripts/verify-apk.py "$apk" --phonemizer unam
           mkdir -p standalone
           cp "$apk" standalone/VoxNatural-Pruebas.apk
@@ -151,7 +151,7 @@ jobs:
     name: Android 15 emulator acceptance
     runs-on: ubuntu-latest
     needs: build
-    timeout-minutes: 22
+    timeout-minutes: 30
     steps:
       - name: Check virtualization
         id: virtualization
@@ -174,7 +174,8 @@ jobs:
         with:
           name: VoxNatural-UNAM-pruebas-instalacion-paralela
           path: test-apk
-      - name: Run Android tests offline
+      - name: Start Android 15 emulator offline
+        id: emulator
         if: steps.virtualization.outputs.available == 'true'
         run: |
           mkdir -p qa-device
@@ -191,12 +192,12 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$AVD_PATH" \
             > "$ANDROID_AVD_HOME/voxnatural-qa.ini"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           "$ANDROID_HOME/emulator/emulator" -list-avds | tee qa-device/avds.txt
           grep -Fxq voxnatural-qa qa-device/avds.txt
-          "$ANDROID_HOME/emulator/emulator" -avd voxnatural-qa -no-window -no-audio -no-boot-anim \
-            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-device/emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd voxnatural-qa -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-device/emulator.log 2>&1 </dev/null &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
           booted=false
           for attempt in $(seq 1 120); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then
@@ -218,12 +219,17 @@ jobs:
           (cd runtime-apk && sha256sum -c APK.sha256)
           adb install -g runtime-apk/VoxNatural-Pruebas.apk
           adb install -g test-apk/*.apk
-          package=com.voxnatural.app.beta4preview
-          instrument="$package.test/androidx.test.runner.AndroidJUnitRunner"
           adb shell cmd connectivity airplane-mode enable
           adb shell svc wifi disable
           adb shell wm size 1440x2100
           adb shell wm density 240
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Verify Android navigation and capture editorial screens
+        if: steps.emulator.outputs.ready == 'true'
+        run: |
+          package=com.voxnatural.app.beta4editorial
+          instrument="$package.test/androidx.test.runner.AndroidJUnitRunner"
+          adb shell wm user-rotation lock 0
           adb shell am instrument -w -e screenshots true -e class com.voxnatural.app.LibraryUiTest \
             "$instrument" | tee qa-device/library.txt
           grep -E '^OK \(' qa-device/library.txt
@@ -237,8 +243,36 @@ jobs:
           adb shell am instrument -w -e isolatedPlayback true -e class com.voxnatural.app.PlaybackUiTest \
             "$instrument" | tee qa-device/playback.txt
           grep -E '^OK \(' qa-device/playback.txt
+          adb shell am instrument -w -e editorialMode landscape -e class com.voxnatural.app.EditorialUiTest \
+            "$instrument" | tee qa-device/editorial-landscape.txt
+          grep -E '^OK \(' qa-device/editorial-landscape.txt
+          adb shell wm user-rotation lock 0
+          adb shell am instrument -w -e editorialMode portrait -e class com.voxnatural.app.EditorialUiTest \
+            "$instrument" | tee qa-device/editorial-portrait.txt
+          grep -E '^OK \(' qa-device/editorial-portrait.txt
+          adb shell wm size 720x1460
+          adb shell am instrument -w -e editorialMode compact -e class com.voxnatural.app.EditorialUiTest \
+            "$instrument" | tee qa-device/editorial-compact.txt
+          grep -E '^OK \(' qa-device/editorial-compact.txt
+          adb shell wm size 1440x2100
+      - name: Collect editorial captures from Android
+        if: always() && steps.emulator.outputs.ready == 'true'
+        run: |
+          mkdir -p qa-device/editorial
+          adb exec-out run-as com.voxnatural.app.beta4editorial tar -C files -cf - editorial-qa > editorial.tar
+          if tar -tf editorial.tar >/dev/null 2>&1; then
+            tar -xf editorial.tar -C qa-device/editorial --strip-components=1 --no-same-owner
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.emulator.outputs.ready == 'true'
+        with:
+          name: VoxNatural-Editorial-capturas
+          path: qa-device/editorial/
+      - name: Verify synthesis and document handling offline
+        if: steps.emulator.outputs.ready == 'true'
+        run: |
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
-            "$instrument" | tee qa-device/synthesis.txt
+            com.voxnatural.app.beta4editorial.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
           grep -E '^OK \(' qa-device/synthesis.txt
       - uses: actions/upload-artifact@v4
         if: always() && steps.virtualization.outputs.available == 'true'
