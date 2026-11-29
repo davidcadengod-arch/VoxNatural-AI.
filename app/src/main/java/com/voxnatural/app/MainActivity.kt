@@ -50,6 +50,16 @@ class MainActivity : Activity() {
  private lateinit var palette: BookPalette
  private val type by lazy { EditorialTypography(this) }
  private val covers by lazy { EditorialCoverStore() }
+ private val viewportCovers=mutableSetOf<() -> Unit>()
+ private var coverSweepPending=false
+ private fun updateVisibleCovers() {
+  if(coverSweepPending) return
+  coverSweepPending=true
+  refresh.post {
+   coverSweepPending=false
+   if(!isDestroyed) viewportCovers.forEach { it() }
+  }
+ }
  private val shelves by lazy { EditorialShelves(prefs) }
  private val tabs = mutableMapOf<Page, Pair<LinearLayout,TextView>>()
  private var appearance = "contemporary"
@@ -91,7 +101,14 @@ class MainActivity : Activity() {
  private var playerBinding: PlayerBinding? = null
  private val durationCache = mutableMapOf<String, Pair<Long, Int>>()
  private val durationLoading = mutableSetOf<String>()
- private data class JobBinding(val stage: ConversionStage, val label: TextView, val progress: ProgressBar?, val compact:Boolean=false)
+ private data class JobBinding(
+  val stage: ConversionStage,
+  val label: TextView,
+  val progress: ProgressBar?,
+  val compact:Boolean=false,
+  val chapterBadge:TextView?=null,
+  val chapterStarts:List<Int> = emptyList()
+ )
  private val jobLabels = mutableMapOf<String, JobBinding>()
  private val jobPrefs by lazy { getSharedPreferences("jobs",MODE_PRIVATE) }
  private val observeJobs=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
@@ -186,6 +203,8 @@ class MainActivity : Activity() {
    nav.addView(tab,if(wide) LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(6) }
     else LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(2) })
   }
+  outer.viewTreeObserver.addOnScrollChangedListener(::updateVisibleCovers)
+  outer.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateVisibleCovers() }
   setContentView(outer)
   applyBookInsets(outer, dark)
   showPage(if (intent.getBooleanExtra("openPlayer", false)) Page.PLAYER else page)
@@ -421,16 +440,42 @@ class MainActivity : Activity() {
     addView(glyph(EditorialIcon.BOOK,warmGold,if(width<50) 15 else 19),
      FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
    }
-   covers.load(book,dp(maxOf(width,height))) { art ->
-    val bitmap=art.bitmap
-    if(bitmap!=null) {
-     removeAllViews()
-     addView(ImageView(context).apply {
-      scaleType=ImageView.ScaleType.CENTER_CROP;setImageBitmap(bitmap)
-     },FrameLayout.LayoutParams(-1,-1))
-     shade?.invoke(art.tone)
-    }
+   val picture=ImageView(context).apply {
+    scaleType=ImageView.ScaleType.CENTER_CROP
+    visibility=View.GONE
    }
+   addView(picture,FrameLayout.LayoutParams(-1,-1))
+   val visibleRect=android.graphics.Rect()
+   var requested=false
+   var revision=0
+   fun release() {
+    revision++
+    requested=false
+    picture.setImageDrawable(null)
+    picture.visibility=View.GONE
+   }
+   val update={
+    val visible=isAttachedToWindow && isShown && getGlobalVisibleRect(visibleRect)
+    if(visible && !requested) {
+     requested=true
+     val ticket=++revision
+     covers.load(book,dp(maxOf(width,height))) { art ->
+      if(ticket==revision && art.bitmap!=null) {
+       picture.setImageBitmap(art.bitmap)
+       picture.visibility=View.VISIBLE
+       shade?.invoke(art.tone)
+      }
+     }
+    } else if(!visible && requested) release()
+   }
+   addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener {
+    override fun onViewAttachedToWindow(view:View) {
+     viewportCovers.add(update);updateVisibleCovers()
+    }
+    override fun onViewDetachedFromWindow(view:View) {
+     viewportCovers.remove(update);release()
+    }
+   })
   }
  }
  private fun libraryPage() {
@@ -779,11 +824,12 @@ class MainActivity : Activity() {
   pill(panel,job.stage.label,if(job.stage==ConversionStage.DONE) palette.success else palette.accent)
   label(panel,listOfNotNull(narrator(job.voice)?.label,job.narration.label,
    job.pocketMode.label.takeIf { job.voice==300 }).joinToString(" · "),14)
-  val ready=chaptersForBook(book,job.voice,job.completed).size
-  if(ready>0) label(panel,"$ready capítulos con audio generado",13)
+  val chapterBadge=label(panel,"",13).apply { visibility=View.GONE }
+  val chapters=if(job.voice>=0) readChapterTitles(latestNeuralParts(book.folder,job.voice)).map { it.first }
+   else emptyList()
   val state=label(panel,"",13).apply { accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE }
   val bar=if(job.total>0 || job.stage.active) progress(panel) else null
-  jobLabels[book.id]=JobBinding(job.stage,state,bar)
+  jobLabels[book.id]=JobBinding(job.stage,state,bar,chapterBadge=chapterBadge,chapterStarts=chapters)
   updateJobLabels()
   streamVoice(book,job)?.let { voice ->
    button(panel,"Escuchar durante la conversión") { playProgressive(book,voice) }
@@ -834,6 +880,11 @@ class MainActivity : Activity() {
    binding.progress?.let {
     it.visibility=if(percent==null) View.GONE else View.VISIBLE
     it.progress=percent ?: 0
+   }
+   binding.chapterBadge?.let {
+    val count=binding.chapterStarts.count { start -> start<job.completed }
+    it.visibility=if(count>0) View.VISIBLE else View.GONE
+    it.text=if(count==1) "1 capítulo con audio generado" else "$count capítulos con audio generado"
    }
    if(binding.compact) {
     binding.label.text=job.percent?.let { "$it% · ${job.completed}/${job.total} fragmentos" }.orEmpty()
@@ -1297,7 +1348,8 @@ class MainActivity : Activity() {
    val lane=lanes[index%lanes.size]
    val hue=voiceTone(engine)
    val head=headingLine(lane,engine)
-   head.addView(glyph(EditorialIcon.WAVE,hue,23),LinearLayout.LayoutParams(dp(36),dp(36)))
+   val glyphColor=if(darkTheme) ColorUtils.blendARGB(hue,ink(),.6f) else hue
+   head.addView(glyph(EditorialIcon.WAVE,glyphColor,23),LinearLayout.LayoutParams(dp(36),dp(36)))
    for(voice in voices) {
     val card=section(lane)
     val line=row().also(card::addView)
@@ -1543,10 +1595,12 @@ class MainActivity : Activity() {
   val left=label(panel,"",16).apply { setTextIsSelectable(true) }
   label(panel,"Borrador en español",20)
   val right=label(panel,"",16).apply { setTextIsSelectable(true) }
+  val warning=pill(panel,"Revisa las cifras de este segmento")
   fun show() {
    count.text="Segmento ${index+1} de ${source.size}"
    left.text=source[index].output(source[index].content)
    right.text=runCatching { File(checkpoint,"$index.txt").readText() }.getOrDefault("Segmento no disponible")
+   warning.visibility=if(hasDifferentWrittenNumbers(left.text.toString(),right.text.toString())) View.VISIBLE else View.GONE
   }
   val buttons=row().also(panel::addView)
   actionButton(buttons,"Anterior") { if(index>0) { index--;show() } }
@@ -1888,7 +1942,7 @@ class MainActivity : Activity() {
     }.show()
    }
    update()
-   val dialog=android.app.Dialog(this);dialog.setContentView(panel);dialog.setOnDismissListener{render()};dialog.show();dialog.window?.setLayout(-1,-1)
+   val dialog=android.app.Dialog(this);dialog.setContentView(panel);dialog.setOnDismissListener{refreshContent()};dialog.show();dialog.window?.setLayout(-1,-1)
   }catch(e:Exception){toast(e.message?:"No se pudo abrir el libro")}
  }
 
@@ -1904,7 +1958,7 @@ class MainActivity : Activity() {
   val fields=LinearLayout(this).apply{orientation=1}
   val title=EditText(this).apply{setText(titleOf(f));hint="Título"};fields.addView(title)
   val author=EditText(this).apply{setText(authorOf(f));hint="Autor"};fields.addView(author)
-  android.app.AlertDialog.Builder(this).setTitle("Editar libro").setView(fields).setPositiveButton("Guardar"){_,_->File(f,"title").writeText(title.text.toString());File(f,"author").writeText(author.text.toString());render()}.setNegativeButton("Cancelar",null).show()
+  android.app.AlertDialog.Builder(this).setTitle("Editar libro").setView(fields).setPositiveButton("Guardar"){_,_->File(f,"title").writeText(title.text.toString());File(f,"author").writeText(author.text.toString());refreshContent()}.setNegativeButton("Cancelar",null).show()
  }
 
  override fun onActivityResult(request:Int,result:Int,data:Intent?){

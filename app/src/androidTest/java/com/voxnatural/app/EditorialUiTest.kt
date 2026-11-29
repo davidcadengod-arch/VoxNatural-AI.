@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -81,9 +82,15 @@ class EditorialUiTest {
     openBook("Atlas de los jardines nocturnos")
     await { root -> text(root,"Ficha del libro") }
     capture("05-book")
+    click("Volver a Biblioteca")
+    recordDraft(list[0])
+    openBook("El mapa de las mareas")
     click("Traducir")
     await { root -> text(root,"Borrador revisable") }
     capture("10-translation")
+    click("Comparar con el original")
+    capture("10-translation-review")
+    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
     click("Voces")
     await { root -> description(root,"Muestra de PocketTTS") }
     capture("11-voices")
@@ -209,6 +216,21 @@ class EditorialUiTest {
   ConversionJobs.activeBook=folder.name
   ConversionJobs(context).write(folder.name,BookConversion(300,ConversionStage.GENERATING,9,24,
    System.currentTimeMillis()-110_000,183,null))
+ }
+ private fun recordDraft(original:File) {
+  val child=File(context.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }.also(created::add)
+  val signature="c".repeat(64)
+  val folder=File(original,"translation/$signature").apply { mkdirs() }
+  val source="The tide arrived at 12:00. Elena crossed the bridge with two lanterns."
+  val translated="La marea llegó a las 00:00. Elena cruzó el puente con dos faroles."
+  File(original,"text").writeText(source)
+  File(original,"translation-child").writeText(child.name)
+  File(child,"name").writeText("El mapa de las mareas — Borrador en español.txt")
+  File(child,"author").writeText("Mara Vidal")
+  File(child,"text").writeText(translated)
+  File(child,"translation-parent").writeText(original.name)
+  File(child,"translation-checkpoint").writeText(signature)
+  File(folder,"0.txt").writeText(translated)
  }
  private fun measureThumbnail(folder:File) {
   val book=requireNotNull(libraryBook(folder))

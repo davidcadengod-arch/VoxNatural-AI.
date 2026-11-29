@@ -34,6 +34,32 @@ internal data class TranslationPart(val prefix:String,val content:String,val suf
  fun output(translated:String)=prefix+translated+suffix
 }
 
+private val chapterLabels=Regex(
+ "^(?:(?:chapter|cap[ií]tulo|part|parte)\\s+(?:[0-9]+|[ivxlcdm]+)(?:\\s*[:.\\-–—].*)?|" +
+ "第[0-9一二三四五六七八九十百零〇]+[章节章節回].*|제?\\s*[0-9]+\\s*장(?:\\s*[:.\\-–—].*)?)$",
+ RegexOption.IGNORE_CASE
+)
+
+internal fun translationChapterStarts(parts:List<TranslationPart>):List<Int> =
+ parts.mapIndexedNotNull { index,part ->
+  index.takeIf { part.content.length in 2..90 && chapterLabels.matches(part.content) }
+ }
+
+private val writtenNumbers=Regex("\\p{Nd}+(?:[.:,]\\p{Nd}+)*")
+
+internal fun hasDifferentWrittenNumbers(original:String,draft:String):Boolean {
+ fun numbers(text:String)=writtenNumbers.findAll(text).map { match ->
+  match.value.map { character ->
+   when {
+    character==',' -> '.'
+    character.isDigit() -> ('0'.code+Character.digit(character,10)).toChar()
+    else -> character
+   }
+  }.joinToString("")
+ }.sorted().toList()
+ return numbers(original)!=numbers(draft)
+}
+
 internal fun splitForTranslation(text:String,limit:Int=480):List<TranslationPart> {
  require(limit>=32)
  val result=mutableListOf<TranslationPart>()

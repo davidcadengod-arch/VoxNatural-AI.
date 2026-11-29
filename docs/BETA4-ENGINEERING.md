@@ -52,3 +52,15 @@ La prueba breve real del traductor en el host dio los siguientes tiempos por pro
 El runtime ARM64 ocupa 7.027.984 bytes tras eliminar símbolos de depuración (59.787.688 bytes antes, medición local). El GGUF sigue separado.
 
 En una prueba adicional en el host, una sola sesión procesó doce segmentos de una narración en inglés en 48,79 s con un máximo de 1.782 MiB de RSS. Conservó cuatro encabezados de capítulo, los nombres Elena y Rafael y fechas como el 12 de octubre. Alteró la hora en varios pasajes y tradujo de formas distintas algunos objetos recurrentes. Esta prueba breve mide la reutilización de la sesión y detecta problemas de fidelidad. Queda pendiente la aceptación con libros largos en Android.
+
+## Biblioteca Contemporánea Premium
+
+La edición usa vistas Android nativas y conserva la MediaSession, la conversión progresiva y los perfiles de voz. Source Serif 4 y Manrope se incluyen con sus licencias OFL 1.1. El ambiente Contemporánea es el valor inicial. Una preferencia de ambiente guardada tiene prioridad.
+
+Las portadas locales se muestrean antes de decodificarse en segundo plano. Las vistas liberan su referencia al bitmap cuando salen de la zona visible y el caché por actividad conserva hasta 5 MiB. El color dominante se estima con una cuadrícula local de la imagen. Las portadas generadas, el estado vacío y la iconografía se dibujan con vectores.
+
+La suite `EditorialUiTest` genera portadas y documentos ficticios dentro del APK de instrumentación. Captura la interfaz real en el emulador, limpia sus libros y mide los bytes de una miniatura frente a la decodificación completa. El modo compacto usa una ventana emulada más estrecha. La aceptación física de pantalla dividida y de la barra de tareas Samsung se registra por separado.
+
+La nueva ronda de PocketTTS usó Sherpa-ONNX 2.0.1, diez pasos, dos textos con semilla fija y una repetición por perfil. En el host Linux x86-64, los RTF medianos para cuatro, dos y un hilo fueron 1,941, 0,939 y 0,750, con RSS máximos de 589,4, 587,0 y 587,6 MiB respectivamente. Los dos hashes PCM16 coincidieron entre los tres perfiles. Estas mediciones corresponden al motor en el host. La combinación del rediseño y la síntesis en una Tab S9 FE requiere una medición separada.
+
+En una exploración del GGUF existente, una instrucción más explícita conservó mejor mediodía y medianoche en pasajes cortos de inglés, chino y coreano. El japonés siguió alterando las horas y perdió sujetos. La instrucción experimental queda fuera de la app. En la revisión de borradores se indican ahora discrepancias en cifras escritas y se muestra el progreso por capítulos cuando hay encabezados reconocibles.

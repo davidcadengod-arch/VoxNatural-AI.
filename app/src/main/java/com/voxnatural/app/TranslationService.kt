@@ -62,6 +62,8 @@ class TranslationService:Service() {
   val work=File(book.folder,"translation/$signature").apply { mkdirs() }
   val resume=File(book.folder,"translation-settings")
   resume.writeText(mode.name+"\n"+glossary)
+  val chapters=translationChapterStarts(parts)
+  var chapter=0
   var context=""
   try {
    for((index,segment) in parts.withIndex()) {
@@ -88,7 +90,9 @@ class TranslationService:Service() {
      committed
     }
     context=(context+translated).takeLast(420)
-    status(book,"Traduciendo · ${index+1}/${parts.size} segmentos · ${language.label}")
+    if(chapters.getOrNull(chapter)==index) chapter++
+    val chapterStatus=if(chapter>0) " · Capítulo $chapter/${chapters.size}" else ""
+    status(book,"Traduciendo · ${index+1}/${parts.size} segmentos$chapterStatus · ${language.label}")
    }
   } finally {
    translator?.close()
