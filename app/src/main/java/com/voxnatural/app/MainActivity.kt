@@ -570,15 +570,33 @@ class MainActivity : Activity() {
    2 -> list.sortedBy { it.author.lowercase(Locale.ROOT) }
    else -> list
   } }
-  if(search.isBlank() && filter==Filter.ALL && activeCollection==null) {
-   resumeFeature(all,library)
-   if(all.isNotEmpty()) shelfStrip(all,library)
-  }
   if(all.isEmpty()) {
    emptyLibrary()
    return
   }
-  val tools=headingLine(library,activeCollection ?: if(filter==Filter.ALL) "Tu estantería" else filter.label)
+  val available=resources.configuration.screenWidthDp-(if(wide) 94 else 0)-
+   (if(resources.configuration.screenWidthDp>=620) 60 else 38)
+  val browse=search.isBlank() && filter==Filter.ALL && activeCollection==null
+  val side=wide && available>=860 && browse
+  val sideWidth=if(side) (available*27/100).coerceIn(232,310) else 0
+  val shelf=if(side) {
+   val columns=row().apply { gravity=Gravity.TOP }
+   library.addView(columns,LinearLayout.LayoutParams(-1,-2))
+   val central=column()
+   columns.addView(central,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(20) })
+   val rail=column()
+   columns.addView(rail,LinearLayout.LayoutParams(dp(sideWidth),-2))
+   resumeFeature(all,rail,true)
+   shelfStrip(all,rail,true)
+   central
+  } else {
+   if(browse) {
+    resumeFeature(all,library)
+    shelfStrip(all,library)
+   }
+   library
+  }
+  val tools=headingLine(shelf,activeCollection ?: if(filter==Filter.ALL) "Tu estantería" else filter.label)
   if(activeCollection!=null) iconButton(tools,EditorialIcon.BACK,"Ver todos los libros") {
    activeCollection=null;render()
   }
@@ -588,16 +606,15 @@ class MainActivity : Activity() {
   }
   iconButton(tools,EditorialIcon.SORT,"Ordenar libros",action=::sortBooks)
   if(books.isEmpty()) {
-   section(library).also { heading(it,"Sin coincidencias","Prueba otro título o filtro.") }
+   section(shelf).also { heading(it,"Sin coincidencias","Prueba otro título o filtro.") }
    return
   }
-  val available=resources.configuration.screenWidthDp-(if(wide) 94 else 0)-
-   (if(resources.configuration.screenWidthDp>=620) 60 else 38)
-  val columns=if(gridEnabled()) (available/165).coerceIn(2,6) else if(available>=980) 2 else 1
-  val tileSize=((available-16*(columns-1))/columns-24).coerceIn(86,182)
+  val galleryWidth=available-sideWidth-(if(side) 20 else 0)
+  val columns=if(gridEnabled()) (galleryWidth/174).coerceIn(2,6) else if(galleryWidth>=980) 2 else 1
+  val tileSize=((galleryWidth-16*(columns-1))/columns-24).coerceIn(86,182)
   for(group in books.chunked(columns)) {
    val tiles=row().apply { gravity=Gravity.TOP }
-   library.addView(tiles,LinearLayout.LayoutParams(-1,-2))
+   shelf.addView(tiles,LinearLayout.LayoutParams(-1,-2))
    for((index,book) in group.withIndex()) {
     val slot=column()
     tiles.addView(slot,LinearLayout.LayoutParams(0,-2,1f).apply { if(index!=columns-1) marginEnd=dp(12) })
@@ -625,7 +642,7 @@ class MainActivity : Activity() {
   label(feature,"Sube un PDF, DOCX o TXT para leerlo o escucharlo.",14).gravity=Gravity.CENTER
   button(feature,"Subir mi primer libro",::pickDocument)
  }
- private fun resumeFeature(books:List<LibraryBook>,parent:LinearLayout) {
+ private fun resumeFeature(books:List<LibraryBook>,parent:LinearLayout,narrow:Boolean=false) {
   val last=prefs.getString("lastAudioPath",null)
   val candidate=books.asSequence().flatMap { book -> book.recordings.asSequence().map { book to preferredFile(it) } }
    .filter { (_,audio) -> playbackPosition(audio)>0 }
@@ -633,19 +650,25 @@ class MainActivity : Activity() {
   val (book,file)=candidate
   val at=playbackPosition(file)
   val duration=durationFor(file)
-  val feature=row().apply {
-   setPadding(dp(15),dp(15),dp(12),dp(15))
+  val feature=(if(narrow) column().apply { gravity=Gravity.CENTER_HORIZONTAL } else row()).apply {
+   setPadding(dp(15),dp(17),dp(12),dp(15))
    elevation=dp(2).toFloat()
   }
-  parent.addView(feature,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(18) })
-  val coverSize=if(resources.configuration.screenWidthDp>=550) 102 else 72
+  parent.addView(feature,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(14) })
+  val coverSize=if(narrow) 111 else if(resources.configuration.screenWidthDp>=550) 102 else 72
   feature.addView(cover(book,coverSize,(coverSize*1.42).toInt()) { color ->
    feature.background=feature.editorialGradient(editorialShade(color),0xff12271f.toInt(),26f)
+  }.apply {
+   if(narrow) layoutParams=(layoutParams as LinearLayout.LayoutParams).apply { bottomMargin=dp(13) }
   })
+  val controls=if(narrow) row().also { feature.addView(it,LinearLayout.LayoutParams(-1,-2)) } else feature
   val text=column().apply { gravity=Gravity.CENTER_VERTICAL }
-  feature.addView(text,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(15);marginEnd=dp(5) })
+  controls.addView(text,LinearLayout.LayoutParams(0,-2,1f).apply {
+   if(!narrow) marginStart=dp(15)
+   marginEnd=dp(5)
+  })
   label(text,"Continuar escuchando",12).apply { setTextColor(warmGold);typeface=type.bold }
-  label(text,book.title,if(coverSize>80) 29 else 22).apply { setTextColor(ivory);maxLines=2;ellipsize=TextUtils.TruncateAt.END }
+  label(text,book.title,if(narrow) 23 else if(coverSize>80) 29 else 22).apply { setTextColor(ivory);maxLines=2;ellipsize=TextUtils.TruncateAt.END }
   label(text,book.author,13).apply { setTextColor(ivory);maxLines=1;ellipsize=TextUtils.TruncateAt.END }
   val chapter=playback?.takeIf { it.file==file }?.chapter
    ?: chaptersForPlayback(file).lastOrNull { it.first<=at }?.second
@@ -658,7 +681,7 @@ class MainActivity : Activity() {
    }
    label(text,"Quedan ${time((duration-at).coerceAtLeast(0))}",12).setTextColor(ivory)
   }
-  iconButton(feature,EditorialIcon.PLAY,"Continuar escuchando",true,52) { playAudio(file) }.apply {
+  iconButton(controls,EditorialIcon.PLAY,"Continuar escuchando",true,52) { playAudio(file) }.apply {
    background=editorialRipple(warmGold,100f,0xff1d3c31.toInt())
    setImageDrawable(EditorialIcon.PLAY.drawable(0xff1d3c31.toInt(),dp(24)))
   }
@@ -681,10 +704,15 @@ class MainActivity : Activity() {
    val visual=FrameLayout(this)
    card.addView(visual,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(9) })
    visual.addView(art,FrameLayout.LayoutParams(dp(artWidth),dp((artWidth*1.42).toInt()),Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+   val menu=LinearLayout(this)
+   visual.addView(menu,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END))
+   iconButton(menu,EditorialIcon.MORE,"Opciones de ${book.title}") { bookMenu(book) }.apply {
+    background=android.graphics.drawable.InsetDrawable(editorialRipple(0xdd12271f.toInt(),90f,ivory),dp(8))
+    setImageDrawable(EditorialIcon.MORE.drawable(ivory,dp(21)))
+   }
   } else card.addView(art)
-  val base=if(grid) row().also(card::addView) else card
   val info=column()
-  base.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+  card.addView(info,if(grid) LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(0,-2,1f))
   val job=jobs.read(book.id)
   val playable=book.recordings.firstOrNull()?.let(::preferredFile)
   label(info,book.title,if(grid) 21 else 22).apply {
@@ -707,13 +735,15 @@ class MainActivity : Activity() {
     if(duration>0) progress(info,duration).progress=at.coerceAtMost(duration)
    }
   }
-  val actions=column()
-  base.addView(actions)
-  iconButton(actions,EditorialIcon.MORE,"Opciones de ${book.title}") { bookMenu(book) }
-  if(!grid && (playable!=null || streamVoice(book,job)!=null)) {
-   iconButton(actions,EditorialIcon.PLAY,if(playable!=null) "Escuchar ${book.title}" else "Escuchar durante la conversión",
-    true) {
-    if(playable!=null) playAudio(playable) else streamVoice(book,job)?.let { playProgressive(book,it) }
+  if(!grid) {
+   val actions=column()
+   card.addView(actions)
+   iconButton(actions,EditorialIcon.MORE,"Opciones de ${book.title}") { bookMenu(book) }
+   if(playable!=null || streamVoice(book,job)!=null) {
+    iconButton(actions,EditorialIcon.PLAY,if(playable!=null) "Escuchar ${book.title}" else "Escuchar durante la conversión",
+     true) {
+     if(playable!=null) playAudio(playable) else streamVoice(book,job)?.let { playProgressive(book,it) }
+    }
    }
   }
   if(job?.stage?.active==true) {
@@ -814,6 +844,32 @@ class MainActivity : Activity() {
    val contents=section(root)
    label(contents,"Capítulos",24)
    for(chapter in chapters) label(contents,chapter,15)
+  }
+  collectionOf(book)?.let { shelfName ->
+   val related=booksIn(docs).filter { it.id!=book.id && collectionOf(it)==shelfName }.take(6)
+   if(related.isNotEmpty()) {
+    val head=headingLine(root,"En la misma colección")
+    iconButton(head,EditorialIcon.NEXT,"Ver $shelfName") {
+     activeCollection=shelfName;showPage(Page.LIBRARY)
+    }
+    val horizontal=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
+    root.addView(horizontal)
+    val shelf=row().apply { gravity=Gravity.TOP }.also(horizontal::addView)
+    for(item in related) {
+     val tile=column().apply {
+      isFocusable=true
+      background=editorialRipple(sand(),16f,palette.accent)
+      gravity=Gravity.CENTER_HORIZONTAL
+      setPadding(dp(8),dp(9),dp(8),dp(7))
+      setOnClickListener { openDetails(item) }
+     }
+     shelf.addView(tile,LinearLayout.LayoutParams(dp(116),-2).apply { marginEnd=dp(10) })
+     tile.addView(cover(item,81,115))
+     label(tile,item.title,16).apply {
+      gravity=Gravity.CENTER;maxLines=2;ellipsize=TextUtils.TruncateAt.END
+     }
+    }
+   }
   }
  }
  private fun conversionStatus(book:LibraryBook,job:BookConversion) {
@@ -1104,7 +1160,8 @@ class MainActivity : Activity() {
   val stage=if(twoPanes) row() else column()
   stage.setPadding(dp(if(twoPanes) 24 else 15),dp(24),dp(if(twoPanes) 24 else 15),dp(22))
   root.addView(stage,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10);bottomMargin=dp(14) })
-  val artSpan=if(twoPanes) 238 else if(resources.configuration.screenWidthDp>=530) 228 else 178
+  val artSpan=when { twoPanes -> 258; resources.configuration.screenWidthDp>=760 -> 276;
+   resources.configuration.screenWidthDp>=530 -> 228; else -> 178 }
   stage.addView(cover(book,artSpan,(artSpan*1.42).toInt()) { tone ->
    stage.background=stage.editorialGradient(editorialShade(tone),0xff122820.toInt(),30f)
   }.apply { layoutParams=(layoutParams as LinearLayout.LayoutParams).apply {
@@ -1147,9 +1204,15 @@ class MainActivity : Activity() {
   root.addView(toolScroll)
   val toolRow=row().apply { gravity=Gravity.CENTER_HORIZONTAL }.also(toolScroll::addView)
   val rate=actionButton(toolRow,"Velocidad",false,::playbackSpeed)
-  iconButton(toolRow,EditorialIcon.TIMER,"Temporizador",action=::playbackTimer)
-  iconButton(toolRow,EditorialIcon.MARK,"Marcadores") { bookmarks(file) }
-  iconButton(toolRow,EditorialIcon.LIST,"Capítulos") { showAudioChapters(file) }
+  fun playerTool(name:String,icon:EditorialIcon,action:()->Unit) {
+   actionButton(toolRow,name,action=action).apply {
+    setCompoundDrawablesRelativeWithIntrinsicBounds(icon.drawable(palette.accent,dp(18)),null,null,null)
+    compoundDrawablePadding=dp(6)
+   }
+  }
+  playerTool("Temporizador",EditorialIcon.TIMER,::playbackTimer)
+  playerTool("Marcadores",EditorialIcon.MARK) { bookmarks(file) }
+  playerTool("Capítulos",EditorialIcon.LIST) { showAudioChapters(file) }
   val binding=PlayerBinding(file,times,seek,main,rate,issue,chapter)
   playerBinding=binding
   seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
@@ -1345,7 +1408,7 @@ class MainActivity : Activity() {
   } else listOf(root)
   for((index,group) in groups.entries.withIndex()) {
    val (engine,voices)=group
-   val lane=lanes[index%lanes.size]
+   val lane=lanes[if(twoColumns && index>=2) 1 else 0]
    val hue=voiceTone(engine)
    val head=headingLine(lane,engine)
    val glyphColor=if(darkTheme) ColorUtils.blendARGB(hue,ink(),.6f) else hue
@@ -1617,18 +1680,20 @@ class MainActivity : Activity() {
  private fun collectionOf(book:LibraryBook)=shelves.assignment(book)
  private fun chooseCollection()=showPage(Page.COLLECTIONS)
 
- private fun shelfStrip(books:List<LibraryBook>,parent:LinearLayout) {
+ private fun shelfStrip(books:List<LibraryBook>,parent:LinearLayout,vertical:Boolean=false) {
   val head=headingLine(parent,"Colecciones")
   iconButton(head,EditorialIcon.NEXT,"Ver colecciones",action=::chooseCollection)
-  val horizontal=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
-  parent.addView(horizontal,LinearLayout.LayoutParams(-1,-2))
-  val list=row().also(horizontal::addView)
+  val list=if(vertical) column().also(parent::addView) else {
+   val horizontal=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
+   parent.addView(horizontal,LinearLayout.LayoutParams(-1,-2))
+   row().also(horizontal::addView)
+  }
   val catalog=shelves.list(books)
   if(catalog.isEmpty()) {
    actionButton(list,"Crear colección") { editShelf(null) }
    return
   }
-  for(shelf in catalog.take(8)) shelfTile(list,shelf,books.count { collectionOf(it)==shelf.name },true)
+  for(shelf in catalog.take(if(vertical) 4 else 8)) shelfTile(list,shelf,books.count { collectionOf(it)==shelf.name },!vertical)
  }
 
  private fun shelfTile(parent:LinearLayout,shelf:EditorialShelf,count:Int,strip:Boolean) {
@@ -1716,7 +1781,18 @@ class MainActivity : Activity() {
  }
  private fun settingsPage() {
   heading(root,"Ajustes","Personaliza la lectura, las voces y el ambiente.")
-  section(root).also { block ->
+  val lanes=if(resources.configuration.screenWidthDp>=840) {
+   val track=row().apply { gravity=Gravity.TOP }
+   root.addView(track,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+   List(2) { index ->
+    column().also { lane ->
+     track.addView(lane,LinearLayout.LayoutParams(0,-2,1f).apply { if(index==0) marginEnd=dp(16) })
+    }
+   }
+  } else listOf(root)
+  var nextSection=0
+  fun settingsSection()=section(lanes[nextSection++%lanes.size])
+  settingsSection().also { block ->
    label(block,"Apariencia",23)
    val choices=arrayOf("Biblioteca Contemporánea","Biblioteca clásica","Oxford","Biblioteca nocturna","Pergamino")
    val keys=arrayOf("contemporary","classic","oxford","night","parchment")
@@ -1736,14 +1812,14 @@ class MainActivity : Activity() {
     }.show()
    }
   }
-  section(root).also { block ->
+  settingsSection().also { block ->
    label(block,"Traducción offline",23)
    label(block,if(TranslationModel.file(this).length()==TranslationModel.SIZE) "Modelo multilingüe instalado"
     else "Modelo opcional · 1,12 GB · inglés, japonés, chino y coreano",14)
    actionButton(block,"Abrir descarga oficial",false,::openTranslationDownload)
    actionButton(block,"Importar modelo GGUF verificado",false,::pickTranslationModel)
   }
-  section(root).also { block ->
+  settingsSection().also { block ->
    label(block,"Voz y narración",23)
    actionButton(block,"Predeterminada · ${defaultVoice().label}") {
     AlertDialog.Builder(this).setTitle("Voz predeterminada")
@@ -1767,12 +1843,12 @@ class MainActivity : Activity() {
    }
    actionButton(block,"Diccionario de pronunciación",false,::dictionary)
   }
-  section(root).also { block ->
+  settingsSection().also { block ->
    label(block,"Reproducción",23)
    actionButton(block,"Velocidad",false,::playbackSpeed)
    actionButton(block,"Temporizador",false,::playbackTimer)
   }
-  section(root).also { block ->
+  settingsSection().also { block ->
    label(block,"Referencias vocales",23)
    actionButton(block,"Importar WAV para PocketTTS",false,::importReference)
    val reference=File(filesDir,"pocket-reference.wav")
@@ -1789,7 +1865,7 @@ class MainActivity : Activity() {
      }.setNegativeButton("Cancelar",null).show()
    }.isEnabled=reference.isFile
   }
-  section(root).also { block ->
+  settingsSection().also { block ->
    label(block,"Almacenamiento y rendimiento",23)
    label(block,"Espacio libre · ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}",14)
    actionButton(block,"Limpiar archivos temporales") {
@@ -1819,7 +1895,7 @@ class MainActivity : Activity() {
     }
    }
   }
-  section(root).also { block ->
+  settingsSection().also { block ->
    label(block,"Licencias e información",23)
    label(block,"VoxNatural AI · 3.0-beta4 · ${if(USES_ESPEAK_DATA) "Sherpa 1.13.8" else "Sherpa 2.0.1 con UNAM-G2P"}",14)
    actionButton(block,"Licencias y atribuciones",false,::showLicenses)
