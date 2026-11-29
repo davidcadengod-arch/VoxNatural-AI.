@@ -94,7 +94,8 @@ class PlaybackUiTest {
    instrumentation.waitForIdleSync()
    prefs.edit().putString("lastAudioPath",oldPath).putBoolean("notificationPrompted",oldPrompt)
     .putInt("lastStreamVoice",oldVoice).putString("lastStreamCheckpoint",oldCheckpoint)
-    .remove("progressive:${folder.name}:${parts.name}").apply()
+    .remove("progressive:${folder.name}:${parts.name}")
+    .remove("progressive:${folder.name}:${parts.name}:merged").apply()
    context.getSharedPreferences("jobs",Context.MODE_PRIVATE).edit().remove("book:${folder.name}").apply()
    ConversionJobs.activeBook=null
    folder.deleteRecursively()

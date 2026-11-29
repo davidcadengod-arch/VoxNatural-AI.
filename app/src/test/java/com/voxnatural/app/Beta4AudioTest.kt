@@ -36,6 +36,17 @@ class Beta4AudioTest {
   assertEquals("Capítulo IV — Regreso",chapterHeading("Capítulo IV — Regreso"))
   assertNull(chapterHeading("La parte principal del documento."))
  }
+ @Test fun finalRecordingPositionIncludesNarrationPauses() {
+  val folder=directory.root
+  File(folder,"progressive-pauses").writeText("250\n100\n0")
+  val audio=ProgressiveAudio(folder,300,3)
+  repeat(3) { fixture(folder,it) }
+  audio.refresh()
+  assertEquals(900,audio.positionInMergedAudio(900))
+  assertEquals(1650,audio.positionInMergedAudio(1400))
+  assertEquals(2350,audio.positionInMergedAudio(2000))
+  assertEquals(3350,audio.positionInMergedAudio(3000))
+ }
  private fun fixture(dir:File,index:Int) {
   val samples=16000
   val data=ByteBuffer.allocate(44+samples*2).order(ByteOrder.LITTLE_ENDIAN)

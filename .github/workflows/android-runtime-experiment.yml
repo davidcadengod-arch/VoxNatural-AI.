@@ -127,7 +127,7 @@ jobs:
           path: app/build/outputs/apk/androidTest/debug/*.apk
       - name: Build separate-installation APK
         run: |
-          gradle -PvoxPhonemizer=unam -PvoxSideBySide=true :app:assembleDebug --no-daemon
+          gradle -PvoxPhonemizer=unam -PvoxSideBySide=true :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
           python3 scripts/verify-apk.py "$apk" --phonemizer unam
@@ -140,6 +140,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: standalone/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoxNatural-UNAM-pruebas-instalacion-paralela
+          if-no-files-found: error
+          retention-days: 14
+          path: app/build/outputs/apk/androidTest/debug/*.apk
   instrumented:
     name: Android 15 emulator acceptance
     runs-on: ubuntu-latest

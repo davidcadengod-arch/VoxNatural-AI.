@@ -305,9 +305,11 @@ class PlaybackService : Service() {
  }
 
  private fun savePosition(value:Int) {
-  val key=stream?.let { "progressive:${it.directory.parentFile?.name}:${it.directory.name}" }
-   ?: file?.let(::positionKey) ?: return
-  prefs.edit().putInt(key,value).apply()
+  val audio=stream
+  if(audio!=null) {
+   val key="progressive:${audio.directory.parentFile?.name}:${audio.directory.name}"
+   prefs.edit().putInt(key,value).putInt("$key:merged",audio.positionInMergedAudio(value)).apply()
+  } else file?.let { prefs.edit().putInt(positionKey(it),value).apply() }
  }
  internal fun save() {
   if(prepared || stream!=null) savePosition(position)

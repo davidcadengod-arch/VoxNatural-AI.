@@ -15,6 +15,8 @@ Usar el export español fijado en `scripts/fetch-pocket-es.sh`, Sherpa-ONNX 2.0.
 
 Host Linux x86-64, tres CPU visibles, dos textos y dos rondas por fila. Con 10 pasos los audios duraron 8,8845 y 9,1210 segundos en las tres configuraciones de hilos. La comparación de pasos se ejecutó en orden fijo bajo carga variable y cambió la duración, por lo que no justifica una configuración de mayor fidelidad ni un cambio del número de pasos. El perfil original de cuatro hilos y diez pasos es el respaldo predeterminado. Los perfiles de uno y dos hilos mantienen diez pasos.
 
+En una ronda de control en el mismo host y con semilla fija, coincidió el SHA-256 del PCM de 16 bits en los dos fragmentos para 1, 2 y 4 hilos. El script registra los hashes para repetir la comparación. Esta coincidencia corresponde a ese corpus y runtime.
+
 El runtime abre las cinco sesiones una vez por motor, reutiliza la caché de representación de la referencia y mantiene estado autorregresivo durante cada frase. Cada marco repite el flujo según los pasos. Se evita abrir las sesiones si todos los fragmentos ya son válidos, se lee la referencia integrada directamente, se reutiliza el búfer de unión y se procesa un WAV por vez. El fragmento temporal se verifica antes de publicarlo. La identificación de capítulos admite encabezados explícitos. La diferenciación de personajes sigue reservada a experimentos de escucha.
 
 Los grafos español INT8 fijados siguen siendo la base. No se acreditó un export FP16 equivalente para esta voz ni una mejora de GPU, Vulkan o NPU con el AAR usado. La presencia de cadenas XNNPACK o QNN en el binario no prueba la ejecución de los grafos ni el rendimiento en la Samsung. Cambiar de runtime o back end requiere comparar inferencia, timbre, licencia y memoria en el mismo dispositivo.
@@ -36,7 +38,7 @@ La edición opcional usa el GGUF oficial Qwen2.5-1.5B-Instruct Q4_K_M de 1.117.3
 2. En modo avión inicia una conversión. Escucha desde el búfer, interrumpe la conversión y retómala. Comprueba la continuidad, persistencia de la posición y que la salida final abra en un reproductor externo.
 3. Importa el modelo verificado desde Ajustes y vuelve a modo avión. Traduce capítulos con nombres, cifras, unidades y horarios de cada idioma. Interrumpe a mitad, reanuda, revisa pares de segmentos y exporta el borrador. Mide PSS y temperatura en documentos largos. Verifica al mismo tiempo la lectura y la reproducción minimizada con la barra de tareas visible.
 
-Para medir el APK real con el corpus interno, instala el APK experimental regular y su APK de instrumentación, ambos de la misma ejecución. Ejecuta `adb shell am instrument -w -e pocketPerf true -e class com.voxnatural.app.PocketPerformanceTest com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner` y lee `adb logcat -s VoxPocketPerf:I`. PSS se toma después de cada WAV y el estado térmico se consulta desde Android. La prueba no aparece en la interfaz.
+Para medir el APK real con el corpus interno, instala el APK de instalación paralela y su APK de instrumentación de la misma ejecución. Ejecuta `adb shell am instrument -w -e pocketPerf true -e class com.voxnatural.app.PocketPerformanceTest com.voxnatural.app.preview.test/androidx.test.runner.AndroidJUnitRunner` y lee `adb logcat -s VoxPocketPerf:I`. PSS se toma después de cada WAV y el estado térmico se consulta desde Android. La prueba no aparece en la interfaz.
 
 La prueba breve real del traductor en el host dio los siguientes tiempos por proceso, incluidas inicialización y síntesis del texto. El máximo RSS observado fue 1.782 MiB. Los tiempos se tomaron bajo carga compartida.
 
@@ -48,3 +50,5 @@ La prueba breve real del traductor en el host dio los siguientes tiempos por pro
 | KO | 25,20 s | Conservó 25 mg e hipertensión. Cambió el horario a la tarde y omitió el medicamento. |
 
 El runtime ARM64 ocupa 7.027.984 bytes tras eliminar símbolos de depuración (59.787.688 bytes antes, medición local). El GGUF sigue separado.
+
+En una prueba adicional en el host, una sola sesión procesó doce segmentos de una narración en inglés en 48,79 s con un máximo de 1.782 MiB de RSS. Conservó cuatro encabezados de capítulo, los nombres Elena y Rafael y fechas como el 12 de octubre. Alteró la hora en varios pasajes y tradujo de formas distintas algunos objetos recurrentes. Esta prueba breve mide la reutilización de la sesión y detecta problemas de fidelidad. Queda pendiente la aceptación con libros largos en Android.

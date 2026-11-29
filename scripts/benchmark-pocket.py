@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure PocketTTS on a fixed corpus. Run with sherpa-onnx==2.0.1 and numpy."""
 import argparse
+import hashlib
 import importlib.metadata
 import json
 import platform
@@ -60,7 +61,9 @@ def main():
             assert len(samples) > audio.sample_rate and np.isfinite(samples).all()
             assert np.max(np.abs(samples)) > .001
             duration = len(samples) / audio.sample_rate
-            measurements.append({"seconds": elapsed, "audio_seconds": duration, "rtf": elapsed / duration})
+            pcm = np.round(np.clip(samples, -1, 1) * 32767).astype("<i2")
+            measurements.append({"seconds": elapsed, "audio_seconds": duration, "rtf": elapsed / duration,
+                                 "pcm16_sha256": hashlib.sha256(pcm.tobytes()).hexdigest()})
     results = dict(host=platform.machine(), runtime=importlib.metadata.version("sherpa-onnx"),
                    threads=args.threads, steps=args.steps, cache=args.cache, init_seconds=init,
                    max_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,

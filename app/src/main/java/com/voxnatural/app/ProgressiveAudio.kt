@@ -3,8 +3,12 @@ package com.voxnatural.app
 import java.io.File
 
 internal class ProgressiveAudio(val directory:File, val voice:Int, val total:Int) {
- data class Fragment(val file:File,val start:Int,val length:Int)
+ data class Fragment(val file:File,val start:Int,val length:Int,val precedingPauseMs:Long)
  private val fragments=mutableListOf<Fragment>()
+ private val pauses by lazy {
+  runCatching { File(directory,"progressive-pauses").readLines().map { it.toIntOrNull() ?: 0 } }
+   .getOrDefault(emptyList())
+ }
  val duration:Int get()=fragments.lastOrNull()?.let { it.start+it.length } ?: 0
  val available:Int get()=fragments.size
 
@@ -15,7 +19,9 @@ internal class ProgressiveAudio(val directory:File, val voice:Int, val total:Int
    if(!File(directory,"$n.done").isFile) return
    val length=neuralWavDuration(file) ?: return
    if(length > Int.MAX_VALUE-duration) return
-   fragments.add(Fragment(file,duration,length))
+   val precedingPauseMs=if(n==0) 0L else
+    fragments.last().precedingPauseMs + pauses.getOrElse(n-1) { 0 }.coerceIn(0,10000)
+   fragments.add(Fragment(file,duration,length,precedingPauseMs))
   }
  }
 
@@ -34,6 +40,11 @@ internal class ProgressiveAudio(val directory:File, val voice:Int, val total:Int
  }
 
  fun canStart(index:Int) = available >= (index + 2).coerceAtMost(total)
+
+ fun positionInMergedAudio(position:Int):Int {
+  val pauseMs=at(indexAt(position))?.precedingPauseMs ?: 0
+  return (position.toLong()+pauseMs).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+ }
 
  companion object {
   fun open(folder:File,voice:Int):ProgressiveAudio?=runCatching {
@@ -58,5 +69,6 @@ internal fun completedPosition(prefs:android.content.SharedPreferences,file:File
  val voice=file.nameWithoutExtension.removePrefix("audio-").toIntOrNull() ?: return 0
  val folder=file.parentFile ?: return 0
  val checkpoint=runCatching { File(folder,"completed-index-$voice").readText() }.getOrNull() ?: return 0
- return prefs.getInt("progressive:${folder.name}:$checkpoint",0)
+ val positionKey="progressive:${folder.name}:$checkpoint"
+ return prefs.getInt("$positionKey:merged",prefs.getInt(positionKey,0))
 }

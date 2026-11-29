@@ -156,6 +156,7 @@ class ConvertService:Service(){
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
    val profile=job.narration
    val mode=if(sid==300) job.pocketMode else PocketMode.ORIGINAL
+   val narrationPauses=profile.pauses(chunks,pauses)
    val identity=if(profile==NarrationProfile.NEUTRAL && mode==PocketMode.ORIGINAL) text
     else "${profile.name}:${mode.name}\u0000$text"
    val key=ConversionIdentity.key(identity,reference)
@@ -173,6 +174,9 @@ class ConvertService:Service(){
     }
    }
    File(parts,"chapters.json").writeText(chapters.toString())
+   val pauseFile=File(parts,"progressive-pauses.tmp")
+   pauseFile.writeText(narrationPauses.joinToString("\n"))
+   require(pauseFile.renameTo(File(parts,"progressive-pauses")))
    val count=File(parts,"progressive-count.tmp")
    count.writeText(chunks.size.toString())
    require(count.renameTo(File(parts,"progressive-count")))
@@ -200,7 +204,7 @@ class ConvertService:Service(){
    } finally { engine?.close() }
    checkActive()
    report(ConversionStage.JOINING)
-   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),profile.pauses(chunks,pauses))
+   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),narrationPauses)
    File(folder,"completed-index-$sid").writeText(parts.name)
    finishAudio(folder,sid)
  }
