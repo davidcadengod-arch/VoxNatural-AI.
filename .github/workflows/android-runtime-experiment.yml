@@ -146,7 +146,11 @@ jobs:
           retention-days: 14
           path: app/build/outputs/apk/androidTest/debug/*.apk
   instrumented:
-    name: Android 15 emulator acceptance
+    name: Android 15 emulator acceptance (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [navigation, synthesis]
     runs-on: ubuntu-latest
     needs: build
     timeout-minutes: 30
@@ -223,7 +227,7 @@ jobs:
           adb shell wm density 240
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Verify Android navigation and capture editorial screens
-        if: steps.emulator.outputs.ready == 'true'
+        if: matrix.suite == 'navigation' && steps.emulator.outputs.ready == 'true'
         run: |
           package=com.voxnatural.app.integral
           instrument="$package.test/androidx.test.runner.AndroidJUnitRunner"
@@ -254,7 +258,7 @@ jobs:
           grep -E '^OK \(' qa-device/editorial-compact.txt
           adb shell wm size 1440x2100
       - name: Collect editorial captures from Android
-        if: always() && steps.emulator.outputs.ready == 'true'
+        if: always() && matrix.suite == 'navigation' && steps.emulator.outputs.ready == 'true'
         run: |
           mkdir -p qa-device/editorial
           adb exec-out run-as com.voxnatural.app.integral tar -C files -cf - editorial-qa > editorial.tar
@@ -262,17 +266,20 @@ jobs:
             tar -xf editorial.tar -C qa-device/editorial --strip-components=1 --no-same-owner
           fi
       - uses: actions/upload-artifact@v4
-        if: always() && steps.emulator.outputs.ready == 'true'
+        if: always() && matrix.suite == 'navigation' && steps.emulator.outputs.ready == 'true'
         with:
           name: VoxNatural-Editorial-capturas
           path: qa-device/editorial/
       - name: Verify synthesis and document handling offline
-        if: ${{ !cancelled() && steps.emulator.outputs.ready == 'true' }}
+        if: matrix.suite == 'synthesis' && steps.emulator.outputs.ready == 'true'
         run: |
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
             com.voxnatural.app.integral.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
           grep -E '^OK \(' qa-device/synthesis.txt
           package=com.voxnatural.app.integral
+          adb shell am instrument -w -e class com.voxnatural.app.ConversionQueueAndroidTest \
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/queue-test.txt
+          grep -E '^OK \(' qa-device/queue-test.txt
           adb shell am instrument -w -e class com.voxnatural.app.InstalledStorageTest \
             "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/storage-test.txt
           grep -E '^OK \(' qa-device/storage-test.txt
@@ -283,5 +290,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && steps.virtualization.outputs.available == 'true'
         with:
-          name: VoxNatural-Android-15-acceptance
+          name: VoxNatural-Android-15-${{ matrix.suite }}
           path: qa-device/

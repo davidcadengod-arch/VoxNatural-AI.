@@ -1935,29 +1935,27 @@ class MainActivity : Activity() {
  }
 
  private fun editorialChoices(title:String,items:List<String>,selected:Int=-1,choose:(Int)->Unit) {
-  val panel=column().apply { setPadding(dp(14),dp(6),dp(14),dp(8)) }
-  val dialog=editorialBuilder().setTitle(title).setView(dialogScroll(panel)).setNegativeButton("Cerrar",null).create()
-  items.forEachIndexed { index,item ->
-   val choice=Button(this).apply {
-    text=item
-    isAllCaps=false
-    isSelected=index==selected
-    typeface=if(isSelected) type.bold else type.sans
-    textSize=15f
-    gravity=Gravity.START or Gravity.CENTER_VERTICAL
-    minHeight=dp(48)
-    minimumHeight=dp(48)
-    setTextColor(if(isSelected) palette.onAccent else ink())
-    backgroundTintList=null
-    background=editorialRipple(if(isSelected) palette.accent else navColor(),12f,palette.accent)
-    stateListAnimator=null
-    setPadding(dp(12),dp(4),dp(12),dp(4))
-    setOnClickListener { dialog.dismiss();choose(index) }
+  val adapter=object:ArrayAdapter<String>(this,android.R.layout.simple_list_item_single_choice,items) {
+   override fun getView(position:Int,convertView:View?,parent:android.view.ViewGroup):View {
+    val active=position==selected
+    return (convertView as? CheckedTextView ?: CheckedTextView(this@MainActivity)).apply {
+     id=android.R.id.text1
+     text=items[position]
+     isChecked=active
+     typeface=if(active) type.bold else type.sans
+     textSize=15f
+     gravity=Gravity.START or Gravity.CENTER_VERTICAL
+     minHeight=dp(48)
+     setTextColor(if(active) palette.onAccent else ink())
+     background=editorialRipple(if(active) palette.accent else sand(),12f,palette.accent)
+     setPadding(dp(18),dp(8),dp(18),dp(8))
+    }
    }
-   panel.addView(choice,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(5) })
   }
-  dialog.show()
-  styleEditorialDialog(dialog)
+  editorialBuilder().setTitle(title).setSingleChoiceItems(adapter,selected) { dialog,index ->
+   dialog.dismiss()
+   choose(index)
+  }.setNegativeButton("Cerrar",null).show()
  }
 
  private fun dialogScroll(panel: View)=ScrollView(this).apply { setBackgroundColor(sand());addView(panel) }

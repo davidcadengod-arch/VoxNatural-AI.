@@ -72,7 +72,7 @@ class EditorialUiTest {
     await { root -> text(root,"Tu estantería") }
     capture("02-grid")
     click("Ordenar libros")
-    captureDialog("14-order","Más recientes")
+    captureDialog("14-order","Ordenar libros","Más recientes")
     tapCoverMenu("Opciones de Atlas de los jardines nocturnos")
     click("Vista de lista")
     await { root -> description(root,"Vista de cuadrícula") }
@@ -115,7 +115,7 @@ class EditorialUiTest {
    capture(if(mode=="portrait") "07-player" else "$mode-player")
    if(mode=="portrait") {
     click("Temporizador")
-    captureDialog("15-timer","15 minutos")
+    captureDialog("15-timer","Temporizador de apagado","15 minutos")
    }
    click("Minimizar reproductor")
    await { root -> description(root,"Pausar audiolibro") && text(root,"Tu estantería") }
@@ -276,11 +276,20 @@ class EditorialUiTest {
   opened=null
   instrumentation.waitForIdleSync()
  }
- private fun captureDialog(name:String,expected:String) {
-  instrumentation.uiAutomation.waitForIdle(450,4000)
-  assertTrue(instrumentation.uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(expected).isNotEmpty())
+ private fun captureDialog(name:String,title:String,expected:String) {
+  val automation=instrumentation.uiAutomation
+  val deadline=SystemClock.elapsedRealtime()+7000
+  var found=false
+  while(!found && SystemClock.elapsedRealtime()<deadline) {
+   val active=automation.rootInActiveWindow
+   found=active!=null && active.findAccessibilityNodeInfosByText(title).isNotEmpty() &&
+    active.findAccessibilityNodeInfosByText(expected).isNotEmpty()
+   if(!found) SystemClock.sleep(100)
+  }
   capture(name)
+  assertTrue("Expected dialog ${title} with option ${expected}",found)
   instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+  instrumentation.waitForIdleSync()
  }
  private fun capture(name:String) {
   instrumentation.waitForIdleSync()
