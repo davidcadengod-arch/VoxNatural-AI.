@@ -18,6 +18,7 @@ cmake -S "$root/app/src/main/cpp/translation" -B "$work/build" -G Ninja \
   -DVOX_LLAMA_SOURCE="$work/source" -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=26 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
 cmake --build "$work/build" --target voxtranslate -j2
+"$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$work/build/libvoxtranslate.so"
 install -D "$work/build/libvoxtranslate.so" "$root/app/src/main/jniLibs/arm64-v8a/libvoxtranslate.so"
 install -D "$work/source/LICENSE" "$root/app/src/main/assets/licenses/llama.cpp-MIT.txt"
 mkdir -p "$root/compliance/llama.cpp"

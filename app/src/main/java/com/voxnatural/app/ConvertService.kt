@@ -12,6 +12,7 @@ import kotlin.concurrent.withLock
 class ConvertService:Service(){
  private var tts:TextToSpeech?=null
  @Volatile private var interrupted=false
+ @Volatile private var pausedByUser=false
  private var lock:PowerManager.WakeLock?=null
  private lateinit var id:String
  private lateinit var job:BookConversion
@@ -30,7 +31,8 @@ class ConvertService:Service(){
    jobs.write(id,job)
   }
  }
- private fun requestStop() {
+ private fun requestStop(paused:Boolean=false) {
+  pausedByUser=paused
   interrupted=true
   report(ConversionStage.STOPPING,"Los fragmentos verificados se conservan")
  }
@@ -43,8 +45,8 @@ class ConvertService:Service(){
  }
 
  override fun onStartCommand(i:Intent?,flags:Int,startId:Int):Int{
-  if(i?.action==CANCEL) {
-   if (::id.isInitialized && ConversionJobs.activeBook==id && i.getStringExtra("id")==id) requestStop()
+  if(i?.action==CANCEL || i?.action==PAUSE) {
+   if (::id.isInitialized && ConversionJobs.activeBook==id && i.getStringExtra("id")==id) requestStop(i.action==PAUSE)
    else if (ConversionJobs.activeBook==null) stopSelf()
    return START_NOT_STICKY
   }
@@ -76,7 +78,7 @@ class ConvertService:Service(){
  private fun runConversion(convert: () -> Unit) {
   try { convert() }
   catch(e:Exception) {
-   if(interrupted) report(ConversionStage.INTERRUPTED, "Los fragmentos verificados se conservan")
+   if(interrupted) report(if(pausedByUser) ConversionStage.PAUSED else ConversionStage.INTERRUPTED, "Los fragmentos verificados se conservan")
    else report(ConversionStage.ERROR, e.message ?: "Error de conversión")
   } catch(e:LinkageError) {
    report(ConversionStage.ERROR,"No se pudo cargar la biblioteca del motor")
@@ -243,6 +245,9 @@ class ConvertService:Service(){
   checkActive()
   require(tmp.renameTo(out)){"No se pudo guardar WAV"}
  }
- companion object { internal const val CANCEL = "com.voxnatural.app.conversion.CANCEL" }
+ companion object {
+  internal const val CANCEL = "com.voxnatural.app.conversion.CANCEL"
+  internal const val PAUSE = "com.voxnatural.app.conversion.PAUSE"
+ }
  override fun onDestroy(){interrupted=true;tts?.shutdown();if(lock?.isHeld==true)lock?.release();super.onDestroy()}
 }

@@ -35,3 +35,16 @@ La edición opcional usa el GGUF oficial Qwen2.5-1.5B-Instruct Q4_K_M de 1.117.3
 1. En la variante de instalación paralela importa el mismo PDF y repite con 1, 2 y 4 hilos. Registra duración WAV, tiempo de conversión total, PSS y estado térmico con `adb shell dumpsys meminfo com.voxnatural.app.preview` y `adb shell dumpsys thermalservice`. Repite tras un libro largo con temperatura ambiente y estado de carga comparables. Escucha el mismo corpus con los perfiles y conserva el tempo y el timbre antes de establecer un nuevo valor predeterminado.
 2. En modo avión inicia una conversión. Escucha desde el búfer, interrumpe la conversión y retómala. Comprueba la continuidad, persistencia de la posición y que la salida final abra en un reproductor externo.
 3. Importa el modelo verificado desde Ajustes y vuelve a modo avión. Traduce capítulos con nombres, cifras, unidades y horarios de cada idioma. Interrumpe a mitad, reanuda, revisa pares de segmentos y exporta el borrador. Mide PSS y temperatura en documentos largos. Verifica al mismo tiempo la lectura y la reproducción minimizada con la barra de tareas visible.
+
+Para medir el APK real con el corpus interno, instala el APK experimental regular y su APK de instrumentación, ambos de la misma ejecución. Ejecuta `adb shell am instrument -w -e pocketPerf true -e class com.voxnatural.app.PocketPerformanceTest com.voxnatural.app.test/androidx.test.runner.AndroidJUnitRunner` y lee `adb logcat -s VoxPocketPerf:I`. PSS se toma después de cada WAV y el estado térmico se consulta desde Android. La prueba no aparece en la interfaz.
+
+La prueba breve real del traductor en el host dio los siguientes tiempos por proceso, incluidas inicialización y síntesis del texto. El máximo RSS observado fue 1.782 MiB. Los tiempos se tomaron bajo carga compartida.
+
+| Idioma | Tiempo | Hallazgo en un pasaje con mediodía y 25 mg |
+| --- | ---: | --- |
+| EN | 14,40 s | Conservó 25 mg e hipertensión. Cambió mediodía por medianoche. |
+| JA | 55,79 s | Conservó 25 mg e hipertensión. Cambió «antes del mediodía» por las 12 de la mañana. |
+| ZH | 45,46 s | Conservó 25 mg e hipertensión. Generalizó el horario a «antes de la tarde». |
+| KO | 25,20 s | Conservó 25 mg e hipertensión. Cambió el horario a la tarde y omitió el medicamento. |
+
+El runtime ARM64 ocupa 7.027.984 bytes tras eliminar símbolos de depuración (59.787.688 bytes antes, medición local). El GGUF sigue separado.

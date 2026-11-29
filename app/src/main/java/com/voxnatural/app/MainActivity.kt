@@ -70,7 +70,7 @@ class MainActivity : Activity() {
  private val observeTranslation=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
   val notice=key?.let { translationPrefs.getString(it,null) }
   if(notice!=null && page==Page.LIBRARY) {
-   if(notice=="Traducción lista") render() else translationLabels[key]?.text=notice
+   if(notice=="Traducción lista") render() else translationLabels[key]?.let { it.text=notice;it.visibility=View.VISIBLE }
   }
  }
  private var search = ""
@@ -407,7 +407,7 @@ class MainActivity : Activity() {
     Filter.DOCUMENTS -> book.format in setOf("PDF","DOCX","TXT")
     Filter.AUDIO -> book.recordings.isNotEmpty()
     Filter.PENDING -> book.recordings.isEmpty() || jobs.read(book.id)?.stage in
-     setOf(ConversionStage.ERROR,ConversionStage.INTERRUPTED)
+     setOf(ConversionStage.ERROR,ConversionStage.INTERRUPTED,ConversionStage.PAUSED)
     Filter.FAVORITES -> favorite(book)
    }
    matches && category && (activeCollection==null || collectionOf(book)==activeCollection)
@@ -482,7 +482,9 @@ class MainActivity : Activity() {
   } else if(job==null) label(card,"Documento disponible",14)
   label(card,readingProgress(book.folder),13)
   collectionOf(book)?.let { label(card,it,13) }
-  translationLabels[book.id]=label(card,translationPrefs.getString(book.id,"").orEmpty(),13)
+  translationLabels[book.id]=label(card,translationPrefs.getString(book.id,"").orEmpty(),13).apply {
+   visibility=if(text.isBlank()) View.GONE else View.VISIBLE
+  }
   if(job!=null && (job.stage!=ConversionStage.DONE || job.detail!=null)) {
    val title=label(card,"",13)
    val jobProgress=if(job.stage.active) progress(card).apply {
@@ -492,7 +494,7 @@ class MainActivity : Activity() {
   }
   val controls=row().also(card::addView)
   val streamVoice=job?.voice?.takeIf { it>=0 && job.stage in setOf(
-   ConversionStage.GENERATING,ConversionStage.JOINING,ConversionStage.ENCODING,ConversionStage.INTERRUPTED) }
+   ConversionStage.GENERATING,ConversionStage.JOINING,ConversionStage.ENCODING,ConversionStage.INTERRUPTED,ConversionStage.PAUSED) }
   if(streamVoice!=null && ProgressiveAudio.open(book.folder,streamVoice)!=null) {
    actionButton(card,"Escuchar durante la conversión") {
     preview.stop()
@@ -502,11 +504,16 @@ class MainActivity : Activity() {
    }
   }
   actionButton(controls,"Leer") { selectBook(book.folder);readBook(book.folder) }
+  if(job?.stage in setOf(ConversionStage.STARTING,ConversionStage.GENERATING,ConversionStage.JOINING)) {
+   actionButton(controls,"Pausar") {
+    startService(Intent(this,ConvertService::class.java).setAction(ConvertService.PAUSE).putExtra("id",book.id))
+   }
+  }
   when {
    job?.stage?.active==true -> actionButton(controls,if(job.stage==ConversionStage.ENCODING) "Finalizando" else "Cancelar") {
     if(job.stage!=ConversionStage.ENCODING) confirmCancel(book)
    }.isEnabled=job.stage !in setOf(ConversionStage.ENCODING,ConversionStage.STOPPING)
-   job?.stage==ConversionStage.INTERRUPTED -> button(controls,"Reanudar conversión") { startConversion(book,job.voice,job.fragment,job) }
+   job!=null && job.stage in setOf(ConversionStage.PAUSED,ConversionStage.INTERRUPTED) -> button(controls,"Reanudar conversión") { startConversion(book,job.voice,job.fragment,job) }
    job?.stage==ConversionStage.ERROR -> button(controls,"Reintentar") { startConversion(book,job.voice,job.fragment,job) }
    listening!=null -> button(controls,if(playbackPosition(listening)>0) "Continuar escuchando" else "Escuchar") { playAudio(listening) }
    else -> button(controls,"Convertir") { selectBook(book.folder);chooseVoice(book) }
@@ -998,6 +1005,7 @@ class MainActivity : Activity() {
   val glossary=EditText(this).apply { hint="Glosario opcional: término original = español";maxLines=5 }
   panel.addView(glossary)
   AlertDialog.Builder(this).setTitle("Traducir «${book.title}»").setView(dialogScroll(panel))
+   .setMessage("El resultado es un borrador. Comprueba las referencias horarias, las cifras y la terminología en la comparación con el original.")
    .setPositiveButton("Traducir") { _,_-> launchTranslation(book,SourceLanguage.entries[choices.selectedItemPosition],glossary.text.toString()) }
    .setNegativeButton("Cancelar",null).show()
  }

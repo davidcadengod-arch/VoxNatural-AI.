@@ -6,7 +6,7 @@ import java.util.concurrent.locks.ReentrantLock
 
 internal enum class ConversionStage(val label: String) {
  STARTING("Inicializando motor"), GENERATING("Generando audio"), JOINING("Uniendo fragmentos"),
- ENCODING("Codificando MP3"), DONE("Audiolibro listo"), INTERRUPTED("Conversión interrumpida"),
+ ENCODING("Codificando MP3"), DONE("Audiolibro listo"), INTERRUPTED("Conversión interrumpida"), PAUSED("Conversión en pausa"),
  STOPPING("Deteniendo al finalizar el fragmento"), ERROR("No se pudo convertir");
 
  val active get() = this in setOf(STARTING, GENERATING, JOINING, ENCODING, STOPPING)
