@@ -63,6 +63,16 @@ class MainActivity : Activity() {
  private var selected: File? = null
  private var exportFile: File? = null
  private var filter = Filter.ALL
+ private var activeCollection:String?=null
+ private var coverTarget:String?=null
+ private val translationPrefs by lazy { getSharedPreferences("translations",MODE_PRIVATE) }
+ private val translationLabels=mutableMapOf<String,TextView>()
+ private val observeTranslation=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
+  val notice=key?.let { translationPrefs.getString(it,null) }
+  if(notice!=null && page==Page.LIBRARY) {
+   if(notice=="Traducción lista") render() else translationLabels[key]?.text=notice
+  }
+ }
  private var search = ""
  private var libraryScroll = 0
  private var voiceStatus: TextView? = null
@@ -101,7 +111,8 @@ class MainActivity : Activity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   PDFBoxResourceLoader.init(applicationContext)
-  val dark = when (prefs.getString("appearance", if (prefs.contains("dark")) {
+  val ambience=prefs.getString("libraryAmbience","classic").orEmpty()
+  val dark = ambience=="night" || when (prefs.getString("appearance", if (prefs.contains("dark")) {
    if (prefs.getBoolean("dark", false)) "dark" else "light"
   } else "system")) {
    "dark" -> true
@@ -109,7 +120,7 @@ class MainActivity : Activity() {
    else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
   }
   setTheme(if (dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
-  palette = BookPalette.forMode(dark)
+  palette = BookPalette.forMode(dark,ambience)
   wide = resources.configuration.screenWidthDp >= 680 &&
    resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
   selected = (savedInstanceState?.getString("selectedId") ?: prefs.getString("selectedBook", null))
@@ -119,6 +130,8 @@ class MainActivity : Activity() {
   returnPage = savedInstanceState?.getString("returnPage")?.let(Page::valueOf) ?: Page.LIBRARY
   libraryScroll = savedInstanceState?.getInt("libraryScroll") ?: 0
   search = savedInstanceState?.getString("search").orEmpty()
+  activeCollection=savedInstanceState?.getString("collection")
+  coverTarget=savedInstanceState?.getString("coverTarget")
   filter = savedInstanceState?.getString("filter")?.let(Filter::valueOf) ?: Filter.ALL
 
   val outer = row().apply { orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setBackgroundColor(paper()) }
@@ -171,10 +184,13 @@ class MainActivity : Activity() {
   out.putInt("libraryScroll", if (page == Page.LIBRARY) scroll.scrollY else libraryScroll)
   out.putString("search", search)
   out.putString("filter", filter.name)
+  out.putString("collection",activeCollection)
+  out.putString("coverTarget",coverTarget)
  }
  override fun onStart() {
   super.onStart()
   jobPrefs.registerOnSharedPreferenceChangeListener(observeJobs)
+  translationPrefs.registerOnSharedPreferenceChangeListener(observeTranslation)
   bound = bindService(Intent(this, PlaybackService::class.java), connection, Context.BIND_AUTO_CREATE)
  }
  override fun onResume() { super.onResume(); if(page==Page.LIBRARY) render(); refresh.post(ticker) }
@@ -186,6 +202,7 @@ class MainActivity : Activity() {
  }
  override fun onStop() {
   jobPrefs.unregisterOnSharedPreferenceChangeListener(observeJobs)
+  translationPrefs.unregisterOnSharedPreferenceChangeListener(observeTranslation)
   if (bound) unbindService(connection)
   bound = false
   playback = null
@@ -295,9 +312,20 @@ class MainActivity : Activity() {
  }
 
  private fun cover(book: LibraryBook, width: Int, height: Int): View {
-  val file = File(book.folder,"cover.png")
+  val file = File(book.folder,"custom-cover.jpg").takeIf(File::isFile) ?: File(book.folder,"cover.png")
   val bitmap = if (file.isFile) android.graphics.BitmapFactory.decodeFile(file.path) else null
-  val bg = root.rounded(palette.accent, 13f)
+  val bg = root.rounded(palette.accent, 13f).apply {
+   if(bitmap==null) {
+    val shade=when((book.id.hashCode() and Int.MAX_VALUE)%4) {
+     0 -> Color.parseColor("#29483D")
+     1 -> Color.parseColor("#745333")
+     2 -> Color.parseColor("#50372E")
+     else -> Color.parseColor("#925246")
+    }
+    colors=intArrayOf(shade,Color.parseColor("#382A24"))
+    orientation=android.graphics.drawable.GradientDrawable.Orientation.TL_BR
+   }
+  }
   return if(bitmap!=null) ImageView(this).apply {
    background = bg; clipToOutline=true; scaleType=ImageView.ScaleType.CENTER_CROP
    setImageBitmap(bitmap)
@@ -310,7 +338,7 @@ class MainActivity : Activity() {
    textSize=if(width<72) 11f else if(width<120) 15f else 24f
    gravity=Gravity.CENTER
    typeface=Typeface.SERIF
-   setTextColor(palette.onAccent)
+   setTextColor(Color.parseColor("#FFFBF4"))
    background=bg
    setPadding(dp(6),dp(5),dp(6),dp(5))
    layoutParams=LinearLayout.LayoutParams(dp(width),dp(height))
@@ -352,6 +380,7 @@ class MainActivity : Activity() {
     prefs.edit().putInt("bookOrder",n).apply();dialog.dismiss();showPage(Page.LIBRARY)
    }.show()
   }
+  actionButton(root,activeCollection ?: "Colecciones",false,::chooseCollection)
   library=column().apply { setPadding(0,dp(10),0,0) }
   root.addView(library)
   render()
@@ -368,6 +397,7 @@ class MainActivity : Activity() {
   if(page!=Page.LIBRARY || !::library.isInitialized) return
   jobLabels.clear()
   library.removeAllViews()
+  translationLabels.clear()
   val all=booksIn(docs)
   val books=all.filter { book ->
    val matches=search.isBlank() || book.title.contains(search.trim(),true) ||
@@ -380,7 +410,7 @@ class MainActivity : Activity() {
      setOf(ConversionStage.ERROR,ConversionStage.INTERRUPTED)
     Filter.FAVORITES -> favorite(book)
    }
-   matches && category
+   matches && category && (activeCollection==null || collectionOf(book)==activeCollection)
   }.let { list -> when(prefs.getInt("bookOrder",0)) {
    1 -> list.sortedBy { it.title.lowercase(Locale.ROOT) }
    2 -> list.sortedBy { it.author.lowercase(Locale.ROOT) }
@@ -391,6 +421,16 @@ class MainActivity : Activity() {
     heading(it,if(all.isEmpty()) "Tu biblioteca está vacía" else "Sin coincidencias",
      if(all.isEmpty()) "Importa un PDF, DOCX o TXT para empezar a leer o crear un audiolibro." else "Prueba otro título o filtro.")
    }
+  }
+  if(search.isBlank() && filter==Filter.ALL && activeCollection==null) {
+   val resume=prefs.getString("lastAudioPath",null)?.let(::File)?.takeIf { it.isFile && playbackPosition(it)>0 }
+   resume?.parentFile?.let(::libraryBook)?.let { book ->
+    val next=section(library)
+    label(next,"Continuar escuchando",24)
+    label(next,book.title,16)
+    actionButton(next,"Continuar · ${time(playbackPosition(resume))}") { playAudio(resume) }
+   }
+   if(books.isNotEmpty() && prefs.getInt("bookOrder",0)==0) label(library,"Documentos recientes",23)
   }
   val grid=prefs.getBoolean("grid",false) && resources.configuration.screenWidthDp >= 540
   if(grid) {
@@ -441,6 +481,8 @@ class MainActivity : Activity() {
    }
   } else if(job==null) label(card,"Documento disponible",14)
   label(card,readingProgress(book.folder),13)
+  collectionOf(book)?.let { label(card,it,13) }
+  translationLabels[book.id]=label(card,translationPrefs.getString(book.id,"").orEmpty(),13)
   if(job!=null && (job.stage!=ConversionStage.DONE || job.detail!=null)) {
    val title=label(card,"",13)
    val jobProgress=if(job.stage.active) progress(card).apply {
@@ -449,13 +491,23 @@ class MainActivity : Activity() {
    jobLabels[book.id]=JobBinding(job.stage,title,jobProgress)
   }
   val controls=row().also(card::addView)
+  val streamVoice=job?.voice?.takeIf { it>=0 && job.stage in setOf(
+   ConversionStage.GENERATING,ConversionStage.JOINING,ConversionStage.ENCODING,ConversionStage.INTERRUPTED) }
+  if(streamVoice!=null && ProgressiveAudio.open(book.folder,streamVoice)!=null) {
+   actionButton(card,"Escuchar durante la conversión") {
+    preview.stop()
+    startForegroundService(Intent(this,PlaybackService::class.java).setAction(PlaybackService.STREAM)
+     .putExtra("id",book.id).putExtra("voice",streamVoice))
+    showPage(Page.PLAYER)
+   }
+  }
   actionButton(controls,"Leer") { selectBook(book.folder);readBook(book.folder) }
   when {
    job?.stage?.active==true -> actionButton(controls,if(job.stage==ConversionStage.ENCODING) "Finalizando" else "Cancelar") {
     if(job.stage!=ConversionStage.ENCODING) confirmCancel(book)
    }.isEnabled=job.stage !in setOf(ConversionStage.ENCODING,ConversionStage.STOPPING)
-   job?.stage==ConversionStage.INTERRUPTED -> button(controls,"Reanudar conversión") { startConversion(book,job.voice,job.fragment) }
-   job?.stage==ConversionStage.ERROR -> button(controls,"Reintentar") { startConversion(book,job.voice,job.fragment) }
+   job?.stage==ConversionStage.INTERRUPTED -> button(controls,"Reanudar conversión") { startConversion(book,job.voice,job.fragment,job) }
+   job?.stage==ConversionStage.ERROR -> button(controls,"Reintentar") { startConversion(book,job.voice,job.fragment,job) }
    listening!=null -> button(controls,if(playbackPosition(listening)>0) "Continuar escuchando" else "Escuchar") { playAudio(listening) }
    else -> button(controls,"Convertir") { selectBook(book.folder);chooseVoice(book) }
   }
@@ -487,6 +539,9 @@ class MainActivity : Activity() {
   val actions=linkedMapOf<String,()->Unit>(
    "Seleccionar" to { selectBook(book.folder);render() },
    "Editar título y autor" to { editBook(book.folder) },
+   "Cambiar portada" to { chooseCustomCover(book) },
+   "Guardar en colección" to { editCollection(book) },
+   "Traducción offline" to { translationMenu(book) },
    (if(favorite(book)) "Quitar de favoritos" else "Añadir a favoritos") to {
     prefs.edit().putBoolean("favorite:${book.id}",!favorite(book)).apply();render()
    },
@@ -504,11 +559,11 @@ class MainActivity : Activity() {
   }.show()
  }
  private fun confirmDelete(book: LibraryBook) {
-  if(ConversionJobs.activeBook==book.id) { toast("Interrumpe primero la conversión");return }
+  if(ConversionJobs.activeBook==book.id || TranslationService.activeBook==book.id) { toast("Interrumpe primero la conversión");return }
   AlertDialog.Builder(this).setTitle("¿Eliminar «${book.title}»?")
    .setMessage("Se eliminarán el documento, los audios y los fragmentos guardados de este libro.")
    .setPositiveButton("Eliminar") { _,_ ->
-    if(ConversionJobs.activeBook==book.id) { toast("Conversión en curso");return@setPositiveButton }
+    if(ConversionJobs.activeBook==book.id || TranslationService.activeBook==book.id) { toast("Conversión en curso");return@setPositiveButton }
     if(playback?.file?.parentFile==book.folder) playback?.closeBook()
     if(selected==book.folder) {
      selected=null;prefs.edit().remove("selectedBook").apply()
@@ -524,7 +579,7 @@ class MainActivity : Activity() {
   recording.files.maxByOrNull { playbackPosition(it) } ?: recording.playable
  private fun playbackPosition(file: File):Int =
   if(playback?.file==file && (playback?.duration ?: 0)>0) playback?.position ?: 0
-  else prefs.getInt(PlaybackService.positionKey(file),0)
+  else completedPosition(prefs,file)
  private fun durationFor(file: File): Int {
   val stamp=file.lastModified()
   val key=file.absolutePath
@@ -603,7 +658,7 @@ class MainActivity : Activity() {
  }
  private data class PlayerBinding(
   val file: File, val times: TextView, val seek: SeekBar, val main: Button,
-  val rate: Button, val issue: TextView, var dragging: Boolean=false
+  val rate: Button, val issue: TextView, val chapter:TextView, var dragging: Boolean=false
  )
 
  private fun playerPage() {
@@ -620,7 +675,8 @@ class MainActivity : Activity() {
   label(display,book.title,30).gravity=Gravity.CENTER
   label(display,book.author,15).gravity=Gravity.CENTER
   val recording=book.recordings.find { file in it.files }
-  label(display,recording?.label ?: "Grabación anterior",14).gravity=Gravity.CENTER
+  label(display,narrator(playback?.streamVoice)?.label ?: recording?.label ?: "Grabación anterior",14).gravity=Gravity.CENTER
+  val chapter=label(display,"",14).apply { gravity=Gravity.CENTER }
   val controls=section(root)
   val times=label(controls,"",15).apply { gravity=Gravity.CENTER }
   val seek=SeekBar(this).apply {
@@ -641,13 +697,14 @@ class MainActivity : Activity() {
   actionButton(tools,"Temporizador",false,::playbackTimer)
   val actions=row().also(controls::addView)
   actionButton(actions,"Marcadores") { bookmarks(file) }
-  actionButton(actions,"Exportar") { exportChoices(book) }
+  if(book.recordings.isNotEmpty()) actionButton(actions,"Exportar") { exportChoices(book) }
   val issue=label(controls,"",14)
-  val binding=PlayerBinding(file,times,seek,main,rate,issue)
+  val binding=PlayerBinding(file,times,seek,main,rate,issue,chapter)
   playerBinding=binding
   seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
    override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean) {
-    if(fromUser) times.text=playerTimes(value,playback?.duration ?: 0)
+    if(fromUser) times.text=if(playback?.progressive==true) "${time(value)} · audio disponible"
+    else playerTimes(value,playback?.duration ?: 0)
    }
    override fun onStartTrackingTouch(bar:SeekBar?) { binding.dragging=true }
    override fun onStopTrackingTouch(bar:SeekBar?) { binding.dragging=false;playback?.seek(seek.progress) }
@@ -682,13 +739,16 @@ class MainActivity : Activity() {
   playerBinding?.let { controls ->
    controls.main.text=if(playing || loading) "Pausar" else "Reproducir"
    controls.rate.text="${speedText(service?.speed ?: 1f)} · Velocidad"
-   controls.issue.text=service?.error ?: if(duration==0) "Abriendo audio…" else ""
+   controls.issue.text=service?.error ?: service?.streamMessage ?: if(duration==0) "Abriendo audio…" else ""
+   controls.chapter.text=service?.chapter.orEmpty()
+   controls.chapter.visibility=if(controls.chapter.text.isBlank()) View.GONE else View.VISIBLE
    controls.issue.visibility=if(controls.issue.text.isBlank()) View.GONE else View.VISIBLE
    controls.seek.isEnabled=duration>0
    if(!controls.dragging) {
     controls.seek.max=duration.coerceAtLeast(1)
     controls.seek.progress=position
-    controls.times.text=playerTimes(position,duration)
+    controls.times.text=if(service?.progressive==true) "${time(position)} escuchado · ${time(duration)} disponible"
+     else playerTimes(position,duration)
    }
   }
  }
@@ -739,7 +799,7 @@ class MainActivity : Activity() {
   val group=RadioGroup(this).apply { orientation=RadioGroup.VERTICAL }
   panel.addView(group)
   fun update() {
-   confirmation.text="${voice.label}\nNarración en español · pausas de diálogo\nSalida WAV y MP3\n" +
+   confirmation.text="${voice.label}\n${currentNarration().label} · ${if(voice.id==300) currentPocketMode().label else "Español"}\nSalida WAV y MP3\n" +
     "Espacio libre: ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}"
   }
   val ids=narrators.map { View.generateViewId() }
@@ -768,12 +828,17 @@ class MainActivity : Activity() {
   dialog.setOnDismissListener { selectorStatus=null;preview.stop() }
   dialog.show()
  }
- private fun startConversion(book:LibraryBook,id:Int,fragment:Int=-1) {
-  if(ConversionJobs.activeBook!=null) { toast("Ya hay una conversión en curso");return }
+ private fun currentNarration()=NarrationProfile.read(prefs.getString("narrationProfile",null))
+ private fun currentPocketMode()=PocketMode.read(prefs.getString("pocketMode",null))
+
+ private fun startConversion(book:LibraryBook,id:Int,fragment:Int=-1,previous:BookConversion?=null) {
+  if(ConversionJobs.activeBook!=null || TranslationService.activeBook!=null) { toast("Ya hay un trabajo de voz o traducción en curso");return }
   preview.stop()
   selectBook(book.folder)
   startForegroundService(Intent(this,ConvertService::class.java).putExtra("id",book.id)
-   .putExtra("sid",id).putExtra("fragment",fragment))
+   .putExtra("sid",id).putExtra("fragment",fragment)
+   .putExtra("pocketMode",(previous?.pocketMode ?: currentPocketMode()).name)
+   .putExtra("narration",(previous?.narration ?: currentNarration()).name))
   render()
  }
  private fun chooseRegeneration(book:LibraryBook) {
@@ -832,10 +897,211 @@ class MainActivity : Activity() {
   voiceStatus?.let { it.text=state;it.accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE }
   selectorStatus?.text=state
  }
+ private fun extractDocxCover(document:File,output:File) {
+  runCatching {
+   java.util.zip.ZipFile(document).use { zip ->
+    val entry=listOf("docProps/thumbnail.jpeg","docProps/thumbnail.jpg","docProps/thumbnail.png")
+     .firstNotNullOfOrNull(zip::getEntry)?.takeIf { it.size in 1..4_000_000 } ?: return
+    val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
+    zip.getInputStream(entry).use { android.graphics.BitmapFactory.decodeStream(it,null,bounds) }
+    if(bounds.outWidth<=0 || bounds.outHeight<=0) return
+    var sample=1
+    while(maxOf(bounds.outWidth,bounds.outHeight).toLong()>720L*sample) sample*=2
+    val bitmap=zip.getInputStream(entry).use {
+     android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply { inSampleSize=sample })
+    } ?: return
+    try { output.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) } }
+    finally { bitmap.recycle() }
+   }
+  }
+ }
+
+ private fun chooseCustomCover(book:LibraryBook) {
+  coverTarget=book.id
+  startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+   .addCategory(Intent.CATEGORY_OPENABLE),15)
+ }
+ private fun storeCover(book:LibraryBook,uri:android.net.Uri) {
+  work.execute {
+   val result=runCatching {
+    val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
+    (contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen")).use {
+     android.graphics.BitmapFactory.decodeStream(it,null,bounds)
+    }
+    require(bounds.outWidth>0 && bounds.outHeight>0) { "Formato de portada inválido" }
+    var sample=1
+    while(maxOf(bounds.outWidth,bounds.outHeight).toLong()>1280L*sample) sample*=2
+    val bitmap=(contentResolver.openInputStream(uri) ?: error("No se pudo abrir la imagen")).use {
+     android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply { inSampleSize=sample })
+    } ?: error("Imagen dañada")
+    var target:File?=null
+    try {
+     target=File.createTempFile("cover-", ".tmp",book.folder)
+     target.outputStream().use { require(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,it)) }
+     require(target.renameTo(File(book.folder,"custom-cover.jpg"))) { "No se pudo guardar la portada" }
+    } finally { bitmap.recycle();target?.delete() }
+   }
+   refresh.post { if(!isDestroyed) { result.exceptionOrNull()?.let { toast(it.message ?: "Portada no disponible") };render() } }
+  }
+ }
+
+ private fun translationMenu(book:LibraryBook) {
+  val actions=linkedMapOf<String,()->Unit>()
+  val current=TranslationService.activeBook
+  if(current==book.id) actions["Interrumpir traducción"]={
+   startService(Intent(this,TranslationService::class.java).setAction(TranslationService.CANCEL).putExtra("id",book.id))
+  } else {
+   val settings=File(book.folder,"translation-settings").takeIf(File::isFile)?.readText()
+   if(settings!=null) actions["Reanudar con el mismo glosario"]={
+    launchTranslation(book,SourceLanguage.entries.find { it.name==settings.substringBefore('\n') } ?: SourceLanguage.AUTO,
+     settings.substringAfter('\n',""))
+   }
+   actions["Configurar traducción a español"]={ configureTranslation(book) }
+  }
+  linkedBook(book.folder,"translation-child")?.let { translated ->
+   actions["Leer en español"]={ readBook(translated.folder) }
+   actions["Comparar original y traducción"]={ compareText(book,translated) }
+   actions["Exportar texto traducido"]={ exportText(translated) }
+   actions["Convertir traducción a audio"]={ selectBook(translated.folder);chooseVoice(translated) }
+  }
+  linkedBook(book.folder,"translation-parent")?.let { original ->
+   actions["Leer original"]={ readBook(original.folder) }
+   actions["Comparar original y traducción"]={ compareText(original,book) }
+   actions["Exportar texto traducido"]={ exportText(book) }
+  }
+  val entries=actions.entries.toList()
+  val status=translationPrefs.getString(book.id,null)
+  AlertDialog.Builder(this).setTitle(status ?: "Traducción offline").setItems(entries.map { it.key }.toTypedArray()) { _,index ->
+   entries[index].value()
+  }.show()
+ }
+
+ private fun linkedBook(folder:File,key:String):LibraryBook?=runCatching {
+  val id=File(folder,key).readText()
+  if(!TranslationService.BOOK_ID.matches(id)) null else libraryBook(File(docs,id))
+ }.getOrNull()
+
+ private fun configureTranslation(book:LibraryBook) {
+  if(TranslationModel.file(this).length()!=TranslationModel.SIZE) {
+   AlertDialog.Builder(this).setTitle("Modelo de traducción offline")
+    .setMessage("Instala el archivo GGUF oficial (1,12 GB). Sirve para los cuatro idiomas. Después de importarlo, la aplicación traduce sin conexión.")
+    .setPositiveButton("Importar archivo") { _,_->pickTranslationModel() }
+    .setNeutralButton("Abrir descarga oficial") { _,_->openTranslationDownload() }
+    .setNegativeButton("Cancelar",null).show()
+   return
+  }
+  val panel=column().apply { setPadding(dp(16),dp(10),dp(16),dp(10)) }
+  label(panel,"Idioma del original",16)
+  val choices=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
+   SourceLanguage.entries.map { it.label }) }
+  panel.addView(choices)
+  val glossary=EditText(this).apply { hint="Glosario opcional: término original = español";maxLines=5 }
+  panel.addView(glossary)
+  AlertDialog.Builder(this).setTitle("Traducir «${book.title}»").setView(dialogScroll(panel))
+   .setPositiveButton("Traducir") { _,_-> launchTranslation(book,SourceLanguage.entries[choices.selectedItemPosition],glossary.text.toString()) }
+   .setNegativeButton("Cancelar",null).show()
+ }
+ private fun launchTranslation(book:LibraryBook,language:SourceLanguage,glossary:String) {
+  if(glossary.length>650) { toast("El glosario de este trabajo admite 650 caracteres");return }
+  if(TranslationService.activeBook!=null || ConversionJobs.activeBook!=null) {
+   toast("Espera a que termine el trabajo actual de traducción o síntesis");return
+  }
+  preview.stop()
+  startForegroundService(Intent(this,TranslationService::class.java).putExtra("id",book.id)
+   .putExtra("source",language.name).putExtra("glossary",glossary))
+ }
+
+ private fun openTranslationDownload() {
+  runCatching { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(TranslationModel.URL))) }
+   .onFailure { toast("No hay un navegador disponible") }
+ }
+ private fun pickTranslationModel() {
+  if(TranslationService.activeBook!=null) { toast("Espera a que termine la traducción");return }
+  startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+   .addCategory(Intent.CATEGORY_OPENABLE),14)
+ }
+ private fun importTranslationModel(uri:android.net.Uri) {
+  work.execute {
+   val result=runCatching {
+    val input=contentResolver.openInputStream(uri) ?: error("No se pudo abrir el modelo")
+    input.use { TranslationModel.install(applicationContext,it) }
+   }
+   refresh.post { if(!isDestroyed) {
+    toast(result.exceptionOrNull()?.message ?: "Modelo instalado y verificado")
+    if(page==Page.SETTINGS) showPage(page)
+   } }
+  }
+ }
+ private fun exportText(book:LibraryBook) {
+  exportFile=File(book.folder,"text")
+  startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+   .putExtra(Intent.EXTRA_TITLE,"${book.title}.txt").addCategory(Intent.CATEGORY_OPENABLE),13)
+ }
+ private fun compareText(original:LibraryBook,translated:LibraryBook) {
+  val signature=runCatching { File(translated.folder,"translation-checkpoint").readText() }.getOrNull()
+  if(signature==null || !signature.matches(Regex("[0-9a-f]{64}"))) { toast("Comparación no disponible");return }
+  val checkpoint=File(original.folder,"translation/$signature")
+  val source=runCatching { splitForTranslation(File(original.folder,"text").readText()) }.getOrNull()
+  if(source.isNullOrEmpty()) { toast("No se encontró el texto original");return }
+  var index=0
+  val panel=column().apply { setPadding(dp(14),dp(10),dp(14),dp(10)) }
+  val count=label(panel,"",14)
+  label(panel,"Original",20)
+  val left=label(panel,"",16).apply { setTextIsSelectable(true) }
+  label(panel,"Borrador en español",20)
+  val right=label(panel,"",16).apply { setTextIsSelectable(true) }
+  fun show() {
+   count.text="Segmento ${index+1} de ${source.size}"
+   left.text=source[index].output(source[index].content)
+   right.text=runCatching { File(checkpoint,"$index.txt").readText() }.getOrDefault("Segmento no disponible")
+  }
+  val buttons=row().also(panel::addView)
+  actionButton(buttons,"Anterior") { if(index>0) { index--;show() } }
+  actionButton(buttons,"Siguiente") { if(index<source.lastIndex) { index++;show() } }
+  show()
+  AlertDialog.Builder(this).setTitle("Comparar documentos").setView(dialogScroll(panel))
+   .setNeutralButton("Leer original") { _,_->readBook(original.folder) }
+   .setPositiveButton("Leer traducción") { _,_->readBook(translated.folder) }.setNegativeButton("Cerrar",null).show()
+ }
+
+ private fun collectionOf(book:LibraryBook)=prefs.getString("collection:${book.id}",null)
+ private fun chooseCollection() {
+  val names=booksIn(docs).mapNotNull(::collectionOf).distinct().sorted()
+  val labels=listOf("Todas las colecciones")+names
+  AlertDialog.Builder(this).setTitle("Colecciones").setItems(labels.toTypedArray()) { _,n ->
+   activeCollection=names.getOrNull(n-1);showPage(Page.LIBRARY)
+  }.show()
+ }
+ private fun editCollection(book:LibraryBook) {
+  val values=booksIn(docs).mapNotNull(::collectionOf).distinct().sorted()
+  val input=AutoCompleteTextView(this).apply {
+   setAdapter(ArrayAdapter(this@MainActivity,android.R.layout.simple_dropdown_item_1line,values))
+   threshold=0
+   hint="Nombre de la colección"
+   setText(collectionOf(book).orEmpty())
+  }
+  AlertDialog.Builder(this).setTitle("Guardar en colección").setView(input)
+   .setPositiveButton("Guardar") { _,_->
+    val name=input.text.toString().trim().take(80)
+    val edit=prefs.edit()
+    if(name.isEmpty()) edit.remove("collection:${book.id}") else edit.putString("collection:${book.id}",name)
+    edit.apply();render()
+   }.setNegativeButton("Cancelar",null).show()
+ }
+
  private fun settingsPage() {
   heading(root,"Ajustes")
   section(root).also { block ->
    label(block,"Apariencia",23)
+   actionButton(block,"Ambiente de biblioteca") {
+    val choices=arrayOf("Biblioteca clásica","Oxford","Biblioteca nocturna","Pergamino")
+    val keys=arrayOf("classic","oxford","night","parchment")
+    val current=keys.indexOf(prefs.getString("libraryAmbience","classic"))
+    AlertDialog.Builder(this).setTitle("Ambiente de biblioteca")
+     .setSingleChoiceItems(choices,current) { dialog,index ->
+      prefs.edit().putString("libraryAmbience",keys[index]).apply();dialog.dismiss();recreate()
+     }.show()
+   }
    actionButton(block,"Tema claro, oscuro o automático") {
     val modes=arrayOf("Claro","Oscuro","Automático")
     val keys=arrayOf("light","dark","system")
@@ -845,11 +1111,32 @@ class MainActivity : Activity() {
    }
   }
   section(root).also { block ->
+   label(block,"Traducción offline",23)
+   label(block,if(TranslationModel.file(this).length()==TranslationModel.SIZE) "Modelo multilingüe instalado"
+    else "Modelo opcional · 1,12 GB · inglés, japonés, chino y coreano",14)
+   actionButton(block,"Abrir descarga oficial",false,::openTranslationDownload)
+   actionButton(block,"Importar modelo GGUF verificado",false,::pickTranslationModel)
+  }
+  section(root).also { block ->
    label(block,"Voz y narración",23)
    actionButton(block,"Predeterminada · ${defaultVoice().label}") {
     AlertDialog.Builder(this).setTitle("Voz predeterminada")
      .setItems(narrators.map { it.label }.toTypedArray()) { _,index ->
       prefs.edit().putInt("defaultNarrator",narrators[index].id).apply();showPage(Page.SETTINGS)
+     }.show()
+   }
+   actionButton(block,"Narración · ${currentNarration().label}") {
+    AlertDialog.Builder(this).setTitle("Perfil de narración")
+     .setSingleChoiceItems(NarrationProfile.entries.map { it.label }.toTypedArray(),currentNarration().ordinal) { dialog,index ->
+      prefs.edit().putString("narrationProfile",NarrationProfile.entries[index].name).apply()
+      dialog.dismiss();showPage(Page.SETTINGS)
+     }.show()
+   }
+   actionButton(block,"PocketTTS · ${currentPocketMode().label}") {
+    AlertDialog.Builder(this).setTitle("Hilos de PocketTTS")
+     .setSingleChoiceItems(PocketMode.entries.map { it.label }.toTypedArray(),currentPocketMode().ordinal) { dialog,index ->
+      prefs.edit().putString("pocketMode",PocketMode.entries[index].name).apply()
+      dialog.dismiss();showPage(Page.SETTINGS)
      }.show()
    }
    actionButton(block,"Diccionario de pronunciación",false,::dictionary)
@@ -908,7 +1195,7 @@ class MainActivity : Activity() {
   }
   section(root).also { block ->
    label(block,"Licencias e información",23)
-   label(block,"VoxNatural AI · 3.0-beta3 · ${if(USES_ESPEAK_DATA) "Sherpa 1.13.8" else "Sherpa 2.0.1 con UNAM-G2P"}",14)
+   label(block,"VoxNatural AI · 3.0-beta4 · ${if(USES_ESPEAK_DATA) "Sherpa 1.13.8" else "Sherpa 2.0.1 con UNAM-G2P"}",14)
    actionButton(block,"Licencias y atribuciones",false,::showLicenses)
   }
  }
@@ -1052,7 +1339,13 @@ class MainActivity : Activity() {
   super.onActivityResult(request,result,data)
   if(result!=RESULT_OK) return
   val uri=data?.data?:return
-  if(request==11){ val source=exportFile; if(source==null||!source.isFile){toast("Selecciona nuevamente el audio");return}; Thread{try{contentResolver.openOutputStream(uri)!!.use{out->source.inputStream().use{it.copyTo(out)}};runOnUiThread{toast("Audio guardado")}}catch(e:Exception){runOnUiThread{toast(e.message?:"Error")}}}.start(); return }
+  if(request==14){importTranslationModel(uri);return}
+  if(request==15) {
+   coverTarget?.takeIf(TranslationService.BOOK_ID::matches)?.let { libraryBook(File(docs,it)) }?.let { storeCover(it,uri) }
+   coverTarget=null
+   return
+  }
+  if(request==11 || request==13){ val source=exportFile; if(source==null||!source.isFile){toast("Selecciona nuevamente el audio");return}; Thread{try{contentResolver.openOutputStream(uri)!!.use{out->source.inputStream().use{it.copyTo(out)}};runOnUiThread{toast(if(request==13) "Texto guardado" else "Audio guardado")}}catch(e:Exception){runOnUiThread{toast(e.message?:"Error")}}}.start(); return }
   if(request==12) {
    if(ConversionJobs.activeBook!=null) { toast("Espera a que termine la conversión");return }
    preview.stop()
@@ -1099,6 +1392,7 @@ class MainActivity : Activity() {
     if(name.endsWith(".pdf",true))try{
      android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(original,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use{r->prefs.edit().putInt("pages:"+f.name,r.pageCount).apply();r.openPage(0).use{p->val bmp=android.graphics.Bitmap.createBitmap(240,(240f*p.height/p.width).toInt().coerceIn(1,600),android.graphics.Bitmap.Config.ARGB_8888);bmp.eraseColor(Color.WHITE);p.render(bmp,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);File(f,"cover.png").outputStream().use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bmp.recycle()}}
     }catch(_:Exception){}
+    if(name.endsWith(".docx",true)) extractDocxCover(original,File(f,"cover.png"))
     File(f,"name").writeText(name)
     runOnUiThread { if(!isDestroyed){selectBook(f); showPage(Page.LIBRARY)} }
    }catch(e:Exception){folder?.deleteRecursively(); runOnUiThread{toast(e.message?:"Error de importación")}}

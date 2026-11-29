@@ -59,6 +59,48 @@ class PlaybackUiTest {
   }
  }
 
+ @Test fun startsAProgressiveStreamOnlyAfterBufferAndAdvancesToNextFragment() {
+  assumeTrue(InstrumentationRegistry.getArguments().getString("isolatedPlayback")=="true")
+  val prefs=context.getSharedPreferences(PLAYBACK_PREFS,Context.MODE_PRIVATE)
+  val folder=File(context.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }
+  val parts=neuralParts(folder,300).apply { mkdirs() }
+  val oldPrompt=prefs.getBoolean("notificationPrompted",false)
+  val oldPath=prefs.getString("lastAudioPath",null)
+  val oldVoice=prefs.getInt("lastStreamVoice",-1)
+  val oldCheckpoint=prefs.getString("lastStreamCheckpoint",null)
+  prefs.edit().putBoolean("notificationPrompted",true).commit()
+  File(folder,"name").writeText("Beta 4 progresiva.txt")
+  File(folder,"text").writeText("Primera página. Segunda página.")
+  File(parts,"progressive-count").writeText("3")
+  writeWave(File(parts,"0.wav"),2)
+  File(parts,"0.done").writeText("ok")
+  ConversionJobs.activeBook=folder.name
+  ConversionJobs(context).write(folder.name,BookConversion(300,ConversionStage.GENERATING,1,3,
+   System.currentTimeMillis(),null,null))
+  var opened:MainActivity?=null
+  try {
+   val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)) as MainActivity
+   opened=activity
+   eventually(activity) { root -> click(root,"Escuchar durante la conversión") }
+   eventually(activity) { root -> texts(root).contains("Preparando el búfer de inicio") }
+   writeWave(File(parts,"1.wav"),2)
+   File(parts,"1.done").writeText("ok")
+   eventually(activity) { root -> texts(root).any { it=="Búfer agotado · esperando el siguiente fragmento" } }
+   assertTrue(prefs.getInt("progressive:${folder.name}:${parts.name}",0)>=4000)
+  } finally {
+   opened?.let { activity -> instrumentation.runOnMainSync { activity.finish() } }
+   context.stopService(Intent(context,PlaybackService::class.java))
+   instrumentation.waitForIdleSync()
+   prefs.edit().putString("lastAudioPath",oldPath).putBoolean("notificationPrompted",oldPrompt)
+    .putInt("lastStreamVoice",oldVoice).putString("lastStreamCheckpoint",oldCheckpoint)
+    .remove("progressive:${folder.name}:${parts.name}").apply()
+   context.getSharedPreferences("jobs",Context.MODE_PRIVATE).edit().remove("book:${folder.name}").apply()
+   ConversionJobs.activeBook=null
+   folder.deleteRecursively()
+  }
+ }
+
  private fun eventually(activity:MainActivity, condition:(View)->Boolean) {
   val deadline=SystemClock.elapsedRealtime()+7000
   var satisfied=false
@@ -76,9 +118,9 @@ class PlaybackUiTest {
  private fun allViews(view:View):List<View> =
   listOf(view)+if(view is ViewGroup) (0 until view.childCount).flatMap { allViews(view.getChildAt(it)) } else emptyList()
 
- private fun writeWave(file:File) {
+ private fun writeWave(file:File, seconds:Int=22) {
   val rate=16000
-  val frames=rate*22
+  val frames=rate*seconds
   val header=ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
   header.put("RIFF".toByteArray()).putInt(36+frames*2).put("WAVEfmt ".toByteArray())
   header.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate*2).putShort(2).putShort(16)

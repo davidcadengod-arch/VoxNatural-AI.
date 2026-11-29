@@ -17,8 +17,8 @@ android {
   manifestPlaceholders["voxLabel"] = if (sideBySide.get()) "VoxNatural AI Pruebas" else "VoxNatural AI"
   minSdk = 26
   targetSdk = 35
-  versionCode = 4
-  versionName = "3.0-beta3"
+  versionCode = 5
+  versionName = "3.0-beta4"
   testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   ndk { abiFilters += "arm64-v8a" }
  }

@@ -14,7 +14,8 @@ internal enum class ConversionStage(val label: String) {
 
 internal data class BookConversion(
  val voice: Int, val stage: ConversionStage, val completed: Int, val total: Int,
- val startedAt: Long, val remainingSeconds: Long?, val detail: String?, val fragment: Int = -1
+ val startedAt: Long, val remainingSeconds: Long?, val detail: String?, val fragment: Int = -1,
+ val pocketMode: PocketMode = PocketMode.ORIGINAL, val narration: NarrationProfile = NarrationProfile.NEUTRAL
 ) {
  val percent get() = if (total > 0) (completed * 100L / total).toInt().coerceIn(0, 100) else null
 }
@@ -27,14 +28,15 @@ internal class ConversionJobs(context: Context) {
   val stage = if (stored.active && activeBook != book) ConversionStage.INTERRUPTED else stored
   BookConversion(json.getInt("voice"), stage, json.getInt("completed"), json.getInt("total"),
    json.getLong("started"), json.optLong("remaining", -1).takeIf { it >= 0 },
-   json.optString("detail").takeIf(String::isNotBlank), json.optInt("fragment", -1))
+   json.optString("detail").takeIf(String::isNotBlank), json.optInt("fragment", -1), PocketMode.read(json.optString("pocketMode")),
+   NarrationProfile.read(json.optString("narration")))
  }.getOrNull()
 
  fun write(book: String, job: BookConversion) {
   val json = JSONObject().put("voice", job.voice).put("stage", job.stage.name)
    .put("completed", job.completed).put("total", job.total).put("started", job.startedAt)
    .put("remaining", job.remainingSeconds ?: -1).put("detail", job.detail.orEmpty())
-   .put("fragment", job.fragment)
+   .put("fragment", job.fragment).put("pocketMode",job.pocketMode.name).put("narration",job.narration.name)
   prefs.edit().putString("book:$book", json.toString()).apply()
  }
 

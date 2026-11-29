@@ -1,13 +1,28 @@
 package com.voxnatural.app
 import java.io.File
+import java.io.InputStream
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 object PocketReference {
  fun read(file:File):Pair<FloatArray,Int>{
   require(file.isFile && file.length() in 44..4000000){"Importa una referencia WAV autorizada"}
-  val b=ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+  return file.inputStream().use(::read)
+ }
+ fun read(input:InputStream):Pair<FloatArray,Int> {
+  val bytes=ByteArrayOutputStream()
+  val buffer=ByteArray(8192)
+  while(true) {
+   val count=input.read(buffer)
+   if(count<0) break
+   require(count<=4_000_000-bytes.size()) { "Referencia WAV demasiado grande" }
+   bytes.write(buffer,0,count)
+  }
+  val length=bytes.size()
+  require(length>=44) { "Importa una referencia WAV autorizada" }
+  val b=ByteBuffer.wrap(bytes.toByteArray()).order(ByteOrder.LITTLE_ENDIAN)
   fun tag():String {val a=ByteArray(4);b.get(a);return String(a,Charsets.US_ASCII)}
-  require(tag()=="RIFF");require((b.int.toLong() and 0xffffffffL)+8==file.length());require(tag()=="WAVE")
+  require(tag()=="RIFF");require((b.int.toLong() and 0xffffffffL)+8==length.toLong());require(tag()=="WAVE")
   var rate=0;var samples:FloatArray?=null
   while(b.remaining()>=8){val id=tag();val size=b.int;require(size>=0 && size<=b.remaining());val end=b.position()+size
    if(id=="fmt "){require(size>=16);require(b.short.toInt()==1 && b.short.toInt()==1){"WAV PCM mono requerido"};rate=b.int;b.int;b.short;require(b.short.toInt()==16){"WAV de 16 bits requerido"}}

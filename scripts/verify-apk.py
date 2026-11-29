@@ -43,6 +43,8 @@ def verify(path: Path, phonemizer: str) -> None:
     required.update(
         (
             "lib/arm64-v8a/libvoxmp3.so",
+            "lib/arm64-v8a/libvoxtranslate.so",
+            "assets/licenses/llama.cpp-MIT.txt",
             "lib/arm64-v8a/libsherpa-onnx-jni.so",
             "assets/licenses/THIRD_PARTY_NOTICES.md",
             "assets/licenses/LAME-LGPL.txt",

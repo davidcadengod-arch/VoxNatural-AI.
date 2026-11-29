@@ -74,6 +74,8 @@ jobs:
         run: bash scripts/fetch-pocket-es.sh app/src/main/assets/pocket
       - name: Compile native MP3 encoder
         run: bash scripts/build-mp3.sh
+      - name: Build offline translation runtime
+        run: bash scripts/build-translation.sh
       - name: Fetch native source snapshots
         run: bash scripts/collect-native-source.sh 2.0.1 compliance/native-source
       - name: Collect dependency and license evidence

@@ -45,6 +45,20 @@ class PlaybackService : Service() {
  private var startWhenReady = false
  private var foreground = false
  private var metadata: LibraryBook? = null
+ private var stream:ProgressiveAudio?=null
+ private var streamIndex=0
+ private var streamOffset=0
+ private var bufferedOnce=false
+ private val waitForFragment=Runnable { advanceStream() }
+ internal val progressive get()=stream!=null
+ internal val streamVoice get()=stream?.voice
+ internal val chapter get()=stream?.chapter(streamIndex)
+ internal val streamMessage get()=when {
+  stream==null -> null
+  loading && bufferedOnce -> "Búfer agotado · esperando el siguiente fragmento"
+  loading -> "Preparando el búfer de inicio"
+  else -> null
+ }
  private val periodicSave = object : Runnable {
   override fun run() {
    if (playing) {
@@ -64,8 +78,11 @@ class PlaybackService : Service() {
   private set
  internal val loading get() = startWhenReady && !prepared
  internal val playing get() = prepared && player?.isPlaying == true
- internal val duration get() = if (prepared) player?.duration?.coerceAtLeast(0) ?: 0 else 0
- internal val position get() = if (prepared) player?.currentPosition ?: 0 else 0
+ internal val duration get() = stream?.also(ProgressiveAudio::refresh)?.duration ?: if (prepared) player?.duration?.coerceAtLeast(0) ?: 0 else 0
+ internal val position get() = if(stream!=null) {
+  val next=stream?.at(streamIndex)
+  (next?.start ?: stream?.duration ?: 0) + (if(prepared) player?.currentPosition ?: streamOffset else streamOffset)
+ } else if (prepared) player?.currentPosition ?: 0 else 0
  internal val speed get() = prefs.getFloat("playbackSpeed", 1f).coerceIn(.75f, 2f)
 
  override fun onCreate() {
@@ -95,7 +112,19 @@ class PlaybackService : Service() {
      open(File(path), true)
     } else if (!foreground) stopSelf()
    }
+   STREAM -> {
+    val id=intent.getStringExtra("id").orEmpty()
+    val directory=File(filesDir,"library/$id")
+    val voice=intent.getIntExtra("voice",-1)
+    if(id.matches(Regex("[a-f0-9-]{36}")) && voice>=0) {
+     val audio=ProgressiveAudio.open(directory,voice)
+     if(audio!=null) openStream(directory,audio,true)
+     else if(!foreground) stopSelf()
+    } else if(!foreground) stopSelf()
+   }
    PLAY -> {
+    if(file==null) restore()
+    if(stream!=null) { play();return START_NOT_STICKY }
     val source=file ?: prefs.getString("lastAudioPath",null)?.let(::File)
     if(source!=null && allowed(source)) {
      if(player==null) open(source,true) else play()
@@ -111,7 +140,17 @@ class PlaybackService : Service() {
 
  internal fun restore() {
   if (file != null) return
-  prefs.getString("lastAudioPath", null)?.let(::File)?.takeIf(::allowed)?.let { open(it, false) }
+  val source=prefs.getString("lastAudioPath",null)?.let(::File) ?: return
+  val folder=source.parentFile
+  val voice=prefs.getInt("lastStreamVoice",-1)
+  if(voice>=0 && folder?.canonicalFile?.parentFile==File(filesDir,"library").canonicalFile) {
+   val audio=ProgressiveAudio.open(folder,voice)
+   if(audio!=null && audio.directory.name==prefs.getString("lastStreamCheckpoint",null)) {
+    openStream(folder,audio,false)
+    return
+   }
+  }
+  if(allowed(source)) open(source,false)
  }
  private fun allowed(candidate: File): Boolean = runCatching {
   candidate.isFile && candidate.canonicalFile.parentFile?.parentFile == File(filesDir, "library").canonicalFile &&
@@ -119,21 +158,29 @@ class PlaybackService : Service() {
  }.getOrDefault(false)
 
  private fun open(source: File, autoplay: Boolean) {
-  if (source == file && player != null) {
+  if (source == file && player != null && stream==null) {
    if (autoplay) play()
    return
   }
   save()
-  player?.release()
-  player = null
-  prepared = false
-  error = null
+  handler.removeCallbacks(waitForFragment)
+  stream=null
   file = source
   metadata = source.parentFile?.let(::libraryBook)
   startWhenReady = autoplay
-  prefs.edit().putString("lastAudioPath", source.absolutePath).apply()
+  prefs.edit().putString("lastAudioPath", source.absolutePath)
+   .remove("lastStreamVoice").remove("lastStreamCheckpoint").apply()
   session.isActive = autoplay
   if (autoplay) promote()
+  val saved=completedPosition(prefs,source)
+  prepare(source,saved,false)
+ }
+
+ private fun prepare(source:File,saved:Int,partial:Boolean) {
+  player?.release()
+  player=null
+  prepared=false
+  error=null
   try {
    val next = MediaPlayer()
    player = next
@@ -143,14 +190,24 @@ class PlaybackService : Service() {
    next.setOnPreparedListener { ready ->
     if (player === ready) {
      prepared = true
-     val saved = prefs.getInt(positionKey(source), 0)
-     if (saved in 1 until duration) ready.seekTo(saved)
+     if (saved in 1 until ready.duration) ready.seekTo(saved)
      if (startWhenReady) play() else publish()
     }
    }
    next.setOnCompletionListener { finished ->
     if (player === finished) {
      handler.removeCallbacks(periodicSave)
+     if(partial) {
+      prepared=false
+      finished.release()
+      player=null
+      streamIndex++
+      streamOffset=0
+      startWhenReady=true
+      save()
+      advanceStream()
+      return@setOnCompletionListener
+     }
      finished.seekTo(0)
      prefs.edit().putInt(positionKey(source), 0).apply()
      audioManager.abandonAudioFocusRequest(focus)
@@ -174,6 +231,13 @@ class PlaybackService : Service() {
   }
  }
  private fun play() {
+  if(player==null && stream!=null) {
+   startWhenReady=true
+   session.isActive=true
+   promote()
+   advanceStream()
+   return
+  }
   if (player == null) return
   startWhenReady = true
   session.isActive = true
@@ -198,6 +262,7 @@ class PlaybackService : Service() {
 
  internal fun pause() {
   startWhenReady = false
+  handler.removeCallbacks(waitForFragment)
   if (playing) player?.pause()
   save()
   handler.removeCallbacks(periodicSave)
@@ -207,6 +272,20 @@ class PlaybackService : Service() {
  }
 
  internal fun seek(requested: Int) {
+  val audio=stream
+  if(audio!=null) {
+   if(audio.duration<=0) return
+   val target=requested.coerceIn(0,audio.duration-1)
+   val index=audio.indexAt(target)
+   val item=audio.at(index) ?: return
+   val wanted=playing || startWhenReady
+   streamIndex=index
+   streamOffset=target-item.start
+   savePosition(target)
+   startWhenReady=wanted
+   prepare(item.file,streamOffset,true)
+   return
+  }
   if (!prepared) return
   val target = requested.coerceIn(0, duration)
   player?.seekTo(target)
@@ -225,8 +304,59 @@ class PlaybackService : Service() {
   if (minutes > 0) handler.postDelayed(sleep, minutes * 60000L)
  }
 
+ private fun savePosition(value:Int) {
+  val key=stream?.let { "progressive:${it.directory.parentFile?.name}:${it.directory.name}" }
+   ?: file?.let(::positionKey) ?: return
+  prefs.edit().putInt(key,value).apply()
+ }
  internal fun save() {
-  if (prepared) file?.let { prefs.edit().putInt(positionKey(it), position).apply() }
+  if(prepared || stream!=null) savePosition(position)
+ }
+
+ private fun openStream(folder:File,audio:ProgressiveAudio,autoplay:Boolean) {
+  save()
+  player?.release()
+  player=null
+  prepared=false
+  handler.removeCallbacks(waitForFragment)
+  stream=audio
+  file=File(folder,"audio-${audio.voice}.wav")
+  metadata=libraryBook(folder)
+  error=null
+  audio.refresh()
+  val saved=prefs.getInt("progressive:${folder.name}:${audio.directory.name}",0).coerceAtMost(audio.duration)
+  streamIndex=if(saved==audio.duration) audio.available else audio.indexAt(saved)
+  streamOffset=(saved-(audio.at(streamIndex)?.start ?: saved)).coerceAtLeast(0)
+  bufferedOnce=saved>0
+  prefs.edit().putString("lastAudioPath",file?.absolutePath).putInt("lastStreamVoice",audio.voice)
+   .putString("lastStreamCheckpoint",audio.directory.name).apply()
+  if(autoplay) play() else publish()
+ }
+
+ private fun advanceStream() {
+  val audio=stream ?: return
+  handler.removeCallbacks(waitForFragment)
+  audio.refresh()
+  if(!startWhenReady) return
+  val next=audio.at(streamIndex)
+  val book=audio.directory.parentFile?.name.orEmpty()
+  val folder=audio.directory.parentFile
+  val working=folder!=null && ConversionJobs.activeBook==book &&
+   ConversionJobs(this).read(book)?.voice==audio.voice && latestNeuralParts(folder,audio.voice)==audio.directory
+  if(next!=null && (bufferedOnce || !working || audio.canStart(streamIndex))) {
+   bufferedOnce=true
+   prepare(next.file,streamOffset,true)
+  } else if(working && streamIndex<audio.total) {
+   publish()
+   handler.postDelayed(waitForFragment,750)
+  } else {
+   startWhenReady=false
+   error=if(streamIndex<audio.total) "Conversión pausada · reanúdala desde la biblioteca" else null
+   save()
+   audioManager.abandonAudioFocusRequest(focus)
+   publish()
+   demote()
+  }
  }
 
  private fun playbackFailed() {
@@ -247,11 +377,13 @@ class PlaybackService : Service() {
   player?.release()
   player = null
   prepared = false
+  stream=null
+  handler.removeCallbacks(waitForFragment)
   file = null
   metadata = null
   error = null
   handler.removeCallbacks(sleep)
-  prefs.edit().remove("lastAudioPath").apply()
+  prefs.edit().remove("lastAudioPath").remove("lastStreamVoice").remove("lastStreamCheckpoint").apply()
   session.isActive = false
   getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
   stopSelf()
@@ -323,6 +455,7 @@ class PlaybackService : Service() {
  }
 
  companion object {
+  internal const val STREAM = "com.voxnatural.app.playback.STREAM"
   internal const val OPEN = "com.voxnatural.app.playback.OPEN"
   internal fun positionKey(file: File) = "audio:" + file.absolutePath
   internal const val PLAY = "com.voxnatural.app.playback.PLAY"

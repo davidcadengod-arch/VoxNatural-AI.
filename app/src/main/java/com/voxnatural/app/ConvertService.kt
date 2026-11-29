@@ -49,6 +49,7 @@ class ConvertService:Service(){
    return START_NOT_STICKY
   }
   if(ConversionJobs.activeBook!=null) return START_NOT_STICKY
+  if(TranslationService.activeBook!=null) { stopSelf();return START_NOT_STICKY }
   val requested=i?.getStringExtra("id")
   if(requested==null || !requested.matches(Regex("[a-f0-9-]{36}"))){stopSelf();return START_NOT_STICKY}
   val folder=File(filesDir,"library/"+requested)
@@ -57,7 +58,8 @@ class ConvertService:Service(){
   val fragment=i.getIntExtra("fragment",-1)
   id=requested
   ConversionJobs.activeBook=id
-  job=BookConversion(sid,ConversionStage.STARTING,0,0,System.currentTimeMillis(),null,null,fragment)
+  job=BookConversion(sid,ConversionStage.STARTING,0,0,System.currentTimeMillis(),null,null,fragment,
+   PocketMode.read(i.getStringExtra("pocketMode")), NarrationProfile.read(i.getStringExtra("narration")))
   report(ConversionStage.STARTING)
   val nm=getSystemService(NotificationManager::class.java)
   nm.createNotificationChannel(NotificationChannel("convert","Conversión de audio",NotificationManager.IMPORTANCE_LOW))
@@ -150,36 +152,61 @@ class ConvertService:Service(){
    val text=Pronunciation(this).apply(File(folder,"text").readText())
    val (chunks, pauses)=segmentNeuralText(text)
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
-   val key=ConversionIdentity.key(text,reference)
+   val profile=job.narration
+   val mode=if(sid==300) job.pocketMode else PocketMode.ORIGINAL
+   val identity=if(profile==NarrationProfile.NEUTRAL && mode==PocketMode.ORIGINAL) text
+    else "${profile.name}:${mode.name}\u0000$text"
+   val key=ConversionIdentity.key(identity,reference)
    val parts=checkpointFor(neuralParts(folder,sid),key).apply{mkdirs()}
    val signature=File(parts,"signature")
    if(!signature.isFile || signature.readText()!=key) signature.writeText(key)
    File(folder,"parts-index-$sid").writeText(parts.name)
    File(parts,"chunks.json").writeText(org.json.JSONArray(chunks).toString())
+   val chapters=org.json.JSONObject()
+   var previous:String?=null
+   for((index,chunk) in chunks.withIndex()) {
+    val title=chapterHeading(chunk)
+    if(title!=null && title!=previous) {
+     chapters.put(index.toString(),title);previous=title
+    }
+   }
+   File(parts,"chapters.json").writeText(chapters.toString())
+   val count=File(parts,"progressive-count.tmp")
+   count.writeText(chunks.size.toString())
+   require(count.renameTo(File(parts,"progressive-count")))
    if(fragment>=0){require(fragment in chunks.indices){"Fragmento inexistente"};require(chunks.indices.filter{it!=fragment}.all{File(parts,it.toString()+".done").isFile && validNeuralWav(File(parts,it.toString()+".wav"))}){"Primero completa la conversión con la configuración actual"};File(parts,fragment.toString()+".done").delete()}
-   NeuralVoice(this,sid).use{voice->
+   var engine:NeuralVoice?=null
+   try {
     progress(0,chunks.size)
     for((index,chunk) in chunks.withIndex()){
      checkActive()
-     val f=File(parts,index.toString()+".wav")
-     val done=File(parts,index.toString()+".done")
+     val f=File(parts,"$index.wav")
+     val done=File(parts,"$index.done")
      if(done.isFile && validNeuralWav(f)){progress(index+1,chunks.size);continue}
      val started=SystemClock.elapsedRealtime()
-     done.delete();f.delete()
-     voice.generate(chunk,f,reference?.first,reference?.second?:0)
-     require(validNeuralWav(f)){"Fragmento WAV inválido"};done.writeText("ok")
-     progress(index+1,chunks.size,started)
+     val voice=engine ?: NeuralVoice(this,sid,mode,profile).also { engine=it }
+     done.delete()
+     f.delete()
+     val staged=File(parts,"$index.wav.tmp")
+     try {
+      voice.generate(chunk,staged,reference?.first,reference?.second?:0)
+      require(validNeuralWav(staged) && staged.renameTo(f)){ "No se pudo confirmar el fragmento WAV" }
+      done.writeText("ok")
+      progress(index+1,chunks.size,started)
+     } finally { staged.delete() }
     }
-   }
+   } finally { engine?.close() }
    checkActive()
    report(ConversionStage.JOINING)
-   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),narrationPauses(chunks,pauses))
+   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),profile.pauses(chunks,pauses))
+   File(folder,"completed-index-$sid").writeText(parts.name)
    finishAudio(folder,sid)
  }
  private fun merge(files:List<File>,out:File,pauses:List<Int> = emptyList()){
   val tmp=File(out.parentFile,"audio.tmp")
   var format:ByteArray?=null
   var total=0L
+  val buffer=ByteArray(65536)
   RandomAccessFile(tmp,"rw").use{dst->
    dst.setLength(0);dst.write(ByteArray(44))
    for((index,f) in files.withIndex())RandomAccessFile(f,"r").use{src->
@@ -197,8 +224,8 @@ class ConvertService:Service(){
       require(a[0].toInt()==1 && a[1].toInt()==0){"Formato WAV no PCM"}
       if(format==null)format=a else require(format!!.contentEquals(a)){"Formatos diferentes"};localFormat=true
      }else if(type=="data"){
-      require(localFormat && n>0 && n%2==0L && total+n<=0xffffffffL-36);val buf=ByteArray(65536);var left=n
-      while(left>0){checkActive();val count=minOf(left,buf.size.toLong()).toInt();src.readFully(buf,0,count);dst.write(buf,0,count);left-=count}
+      require(localFormat && n>0 && n%2==0L && total+n<=0xffffffffL-36);var left=n
+      while(left>0){checkActive();val count=minOf(left,buffer.size.toLong()).toInt();src.readFully(buffer,0,count);dst.write(buffer,0,count);left-=count}
       total+=n;found=true
      };src.seek(next)
     };require(found)

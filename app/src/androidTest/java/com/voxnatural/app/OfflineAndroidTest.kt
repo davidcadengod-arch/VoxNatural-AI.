@@ -77,6 +77,11 @@ class OfflineAndroidTest {
   assertFalse(info.requestedPermissions.orEmpty().contains(Manifest.permission.INTERNET))
  }
 
+ @Test fun translationRuntimeRejectsInvalidGguf()=withFixture("gguf") { bad ->
+  bad.writeText("Archivo inválido")
+  assertThrows(IllegalStateException::class.java) { LocalTranslator(bad).close() }
+ }
+
  @Test fun synthesizesKokoro() = synthesize(28)
  @Test fun synthesizesPiper() = synthesize(100)
  @Test fun synthesizesPocket() = synthesize(300)

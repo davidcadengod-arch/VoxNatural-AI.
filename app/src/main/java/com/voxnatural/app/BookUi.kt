@@ -16,12 +16,22 @@ internal data class BookPalette(
  val muted: Int, val border: Int, val success: Int, val onAccent: Int
 ) {
  companion object {
-  fun forMode(dark: Boolean): BookPalette {
+  fun forMode(dark: Boolean, ambience:String="classic"): BookPalette {
    fun color(hex: String) = Color.parseColor("#$hex")
-   return if (dark) BookPalette(color("211A17"), color("302521"), color("E3A697"),
+   val base=if (dark) BookPalette(color("211A17"), color("302521"), color("E3A697"),
     color("F8F2E7"), color("D3BBAF"), color("56443C"), color("A8C9A0"), color("33201A"))
    else BookPalette(color("F8F2E7"), color("FFFBF4"), color("985347"),
     color("50372E"), color("73594C"), color("E8DBCC"), color("3E6546"), Color.WHITE)
+   return when(ambience) {
+    "oxford" -> if(dark) base.copy(accent=color("B8CDB8"),border=color("59634E"))
+     else base.copy(background=color("F5EFE3"),accent=color("29483D"),ink=color("382A24"),border=color("CEBE99"))
+    "night" -> base.copy(background=color("201914"),surface=color("302520"),accent=color("D9B981"),
+     muted=color("D3BBAF"),border=color("695239"),onAccent=color("382A24"))
+    "parchment" -> if(dark) base.copy(accent=color("DFBC81"),border=color("6A5340"))
+     else base.copy(background=color("EDE0C4"),surface=color("F9EFDB"),accent=color("895044"),
+      ink=color("382A24"),border=color("CDB68A"))
+    else -> base
+   }
   }
  }
 }
