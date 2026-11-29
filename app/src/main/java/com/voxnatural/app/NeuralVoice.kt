@@ -29,13 +29,23 @@ class NeuralVoice internal constructor(
  init {
   synchronized(NeuralVoice::class.java) {
    if(!File(dir,"ready").isFile){
-    fun copy(asset:String,dest:File){
-     val children=context.assets.list(asset)?:emptyArray()
-     if(children.isNotEmpty()){dest.mkdirs();children.forEach{copy("$asset/$it",File(dest,it))}}
-     else {dest.parentFile?.mkdirs();context.assets.open(asset).use{i->dest.outputStream().use{i.copyTo(it)}}}
+    val staged=File(dir.parentFile,dir.name+".staging")
+    check(staged.deleteRecursively()) { "No se pudo limpiar la instalación incompleta del motor" }
+    // Only replace incomplete app-owned installations. A ready directory is immutable.
+    check(dir.deleteRecursively()) { "No se pudo retirar la instalación incompleta del motor" }
+    StorageInventory.requireExtractionSpace(appContext,asset)
+    fun copy(assetPath:String,dest:File) {
+     val children=context.assets.list(assetPath).orEmpty()
+     if(children.isNotEmpty()) {
+      dest.mkdirs()
+      children.forEach { copy("$assetPath/$it",File(dest,it)) }
+     } else context.assets.open(assetPath).use { input -> dest.outputStream().use { input.copyTo(it) } }
     }
-    copy(asset,dir)
-    File(dir,"ready").writeText("1")
+    try {
+     copy(asset,staged)
+     File(staged,"ready").writeText("1")
+     check(staged.renameTo(dir)) { "No se pudo instalar el motor" }
+    } finally { staged.deleteRecursively() }
    }
   }
   val config=if(pocket) OfflineTtsConfig(model=OfflineTtsModelConfig(pocket=OfflineTtsPocketModelConfig(lmFlow=File(dir,"lm_flow.int8.onnx").path,lmMain=File(dir,"lm_main.int8.onnx").path,encoder=File(dir,"encoder.onnx").path,decoder=File(dir,"decoder.int8.onnx").path,textConditioner=File(dir,"text_conditioner.onnx").path,vocabJson=File(dir,"vocab.json").path,tokenScoresJson=File(dir,"token_scores.json").path),numThreads=pocketMode.threads,provider="cpu"),maxNumSentences=1) else if(supertonic) OfflineTtsConfig(model=OfflineTtsModelConfig(supertonic=OfflineTtsSupertonicModelConfig(

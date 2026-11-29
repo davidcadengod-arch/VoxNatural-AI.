@@ -17,6 +17,9 @@ class ConvertService:Service(){
  private lateinit var id:String
  private lateinit var job:BookConversion
  private val jobs by lazy { ConversionJobs(this) }
+ private val queue by lazy { ConversionQueue(this) }
+ private var drainQueue=false
+ private var queuedJob=false
  private var generated = 0
  private var generationTime = 0L
  private val jobLock = Any()
@@ -37,6 +40,7 @@ class ConvertService:Service(){
   report(ConversionStage.STOPPING,"Los fragmentos verificados se conservan")
  }
  override fun onTimeout(startId:Int, fgsType:Int){
+  drainQueue=false
   if (::id.isInitialized) {
    requestStop()
    report(ConversionStage.INTERRUPTED,"Android agotó el tiempo disponible para la conversión")
@@ -50,17 +54,42 @@ class ConvertService:Service(){
    else if (ConversionJobs.activeBook==null) stopSelf()
    return START_NOT_STICKY
   }
+  if(i?.action==RUN_QUEUE) {
+   drainQueue=true
+   if(ConversionJobs.activeBook==null && !startQueued()) stopSelf()
+   return START_NOT_STICKY
+  }
   if(ConversionJobs.activeBook!=null) return START_NOT_STICKY
   val requested=i?.getStringExtra("id")
-  if(requested==null || !requested.matches(Regex("[a-f0-9-]{36}"))){stopSelf();return START_NOT_STICKY}
-  val folder=File(filesDir,"library/"+requested)
-  if(!File(folder,"text").isFile){stopSelf();return START_NOT_STICKY}
-  val sid=i.getIntExtra("sid",-1)
-  val fragment=i.getIntExtra("fragment",-1)
-  id=requested
+  if(requested==null || !bookIdPattern.matches(requested)){stopSelf();return START_NOT_STICKY}
+  val entry=QueuedConversion(requested,i.getIntExtra("sid",-1),PocketMode.read(i.getStringExtra("pocketMode")),
+   NarrationProfile.read(i.getStringExtra("narration")))
+  if(!launch(entry,i.getIntExtra("fragment",-1),false)) stopSelf()
+  return START_NOT_STICKY
+ }
+
+ private fun startQueued():Boolean {
+  for(entry in queue.entries()) {
+   if(entry.paused) continue
+   if(launch(entry,-1,true)) return true
+   queue.setPaused(entry.book,true)
+  }
+  return false
+ }
+
+ private fun launch(entry:QueuedConversion,fragment:Int,fromQueue:Boolean):Boolean {
+  val folder=File(filesDir,"library/${entry.book}")
+  if(!bookIdPattern.matches(entry.book) || !File(folder,"text").isFile) return false
+  interrupted=false
+  pausedByUser=false
+  generated=0
+  generationTime=0
+  queuedJob=fromQueue
+  id=entry.book
   ConversionJobs.activeBook=id
+  val sid=entry.voice
   job=BookConversion(sid,ConversionStage.STARTING,0,0,System.currentTimeMillis(),null,null,fragment,
-   PocketMode.read(i.getStringExtra("pocketMode")), NarrationProfile.read(i.getStringExtra("narration")))
+   entry.pocket,entry.narration)
   report(ConversionStage.STARTING)
   val nm=getSystemService(NotificationManager::class.java)
   nm.createNotificationChannel(NotificationChannel("convert","Conversión de audio",NotificationManager.IMPORTANCE_LOW))
@@ -72,7 +101,7 @@ class ConvertService:Service(){
    if(status!=TextToSpeech.SUCCESS) runConversion { error("Motor local de Android no disponible") }
    else Thread{runConversion { synthesisLock.withLock { checkActive(); convert(folder) } }}.start()
   }
-  return START_NOT_STICKY
+  return true
  }
  private fun runConversion(convert: () -> Unit) {
   try { convert() }
@@ -85,7 +114,19 @@ class ConvertService:Service(){
    synchronized(jobLock) {
     if(job.stage.active) report(ConversionStage.INTERRUPTED)
    }
-   Handler(mainLooper).post { stopSelf(); ConversionJobs.activeBook=null }
+   Handler(mainLooper).post {
+    val completed=job.stage==ConversionStage.DONE
+    ConversionJobs.activeBook=null
+    if(queuedJob) {
+     if(completed) queue.remove(id)
+     else queue.setPaused(id,true)
+    }
+    tts?.shutdown()
+    tts=null
+    if(lock?.isHeld==true) lock?.release()
+    lock=null
+    if(!drainQueue || !startQueued()) stopSelf()
+   }
   }
  }
  private fun progress(completed: Int, total: Int, started: Long? = null) {
@@ -109,7 +150,7 @@ class ConvertService:Service(){
    val engine=tts?:error("Motor no disponible")
    val v=engine.voices.filter{it.locale.language=="es" && !it.isNetworkConnectionRequired}.maxByOrNull{it.quality}?:error("Instala una voz española sin conexión en Ajustes de síntesis de voz")
    require(engine.setVoice(v)==TextToSpeech.SUCCESS){"No se pudo seleccionar la voz"}
-   val text=Pronunciation(this).apply(File(folder,"text").readText())
+   val text=Pronunciation(this).apply(File(folder,"text").readText(),folder.name)
    val chunks=mutableListOf<String>()
    var pos=0
    val limit=minOf(3000,TextToSpeech.getMaxSpeechInputLength())
@@ -153,9 +194,9 @@ class ConvertService:Service(){
    val source=File(folder,"text").readText()
    val pronunciation=Pronunciation(this)
    val index=preparedChapters(folder)
-   val plan=planNarration(source,index,pronunciation::apply)
+   val plan=planNarration(source,index) { pronunciation.apply(it,folder.name) }
    val (chunks,pauses,chapters)=plan
-   val text=pronunciation.apply(source)
+   val text=pronunciation.apply(source,folder.name)
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
    val profile=job.narration
    val mode=if(sid==300) job.pocketMode else PocketMode.ORIGINAL
@@ -193,8 +234,6 @@ class ConvertService:Service(){
      if(index!=fragment && reusableFragment(f,done)){progress(index+1,chunks.size);continue}
      val started=SystemClock.elapsedRealtime()
      val voice=engine ?: NeuralVoice(this,sid,mode,profile).also { engine=it }
-     done.delete()
-     f.delete()
      val staged=File(parts,"$index.wav.tmp")
      try {
       voice.generate(chunk,staged,reference?.first,reference?.second?:0)
@@ -253,6 +292,7 @@ class ConvertService:Service(){
  }
  companion object {
   internal const val CANCEL = "com.voxnatural.app.conversion.CANCEL"
+  internal const val RUN_QUEUE = "com.voxnatural.app.conversion.RUN_QUEUE"
   internal const val PAUSE = "com.voxnatural.app.conversion.PAUSE"
  }
  override fun onDestroy(){interrupted=true;tts?.shutdown();if(lock?.isHeld==true)lock?.release();super.onDestroy()}

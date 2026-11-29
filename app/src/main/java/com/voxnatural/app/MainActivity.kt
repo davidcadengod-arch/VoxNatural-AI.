@@ -37,7 +37,7 @@ class MainActivity : Activity() {
  private enum class Page(val title: String, val icon: EditorialIcon? = null) {
   LIBRARY("Biblioteca", EditorialIcon.LIBRARY), PLAYER("Reproductor", EditorialIcon.HEADPHONES),
   VOICES("Voces", EditorialIcon.WAVE), SETTINGS("Ajustes", EditorialIcon.SETTINGS),
-  BOOK("Libro"), COLLECTIONS("Colecciones")
+  BOOK("Libro"), COLLECTIONS("Colecciones"), QUEUE("Cola de conversión")
  }
  private enum class Filter(val label: String) {
   ALL("Todos"), DOCUMENTS("Documentos"), AUDIO("Audiolibros"), PENDING("Pendientes"), FAVORITES("Favoritos")
@@ -45,6 +45,7 @@ class MainActivity : Activity() {
  private val prefs by lazy { getSharedPreferences(PLAYBACK_PREFS,MODE_PRIVATE) }
  private val docs by lazy { File(filesDir, "library").apply { mkdirs() } }
  private val jobs by lazy { ConversionJobs(this) }
+ private val queue by lazy { ConversionQueue(this) }
  private val refresh = Handler(Looper.getMainLooper())
  private val work = Executors.newSingleThreadExecutor()
  private lateinit var palette: BookPalette
@@ -103,11 +104,15 @@ class MainActivity : Activity() {
  private val jobLabels = mutableMapOf<String, JobBinding>()
  private val jobPrefs by lazy { getSharedPreferences("jobs",MODE_PRIVATE) }
  private val observeJobs=SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
-  if(key!=null && key.startsWith("book:") && (page==Page.LIBRARY || page==Page.BOOK)) {
+  if(key!=null && key.startsWith("book:") && page in setOf(Page.LIBRARY,Page.BOOK,Page.QUEUE)) {
    val id=key.substringAfter(':')
    if(jobs.read(id)?.stage != jobLabels[id]?.stage) refreshContent()
    else updateJobLabels()
   }
+ }
+ private val queuePrefs by lazy { getSharedPreferences("conversion-queue",MODE_PRIVATE) }
+ private val observeQueue=SharedPreferences.OnSharedPreferenceChangeListener { _,_ ->
+  if(page==Page.QUEUE) refreshContent()
  }
  private val preview by lazy { VoicePreview(this, { playback?.playing != true && playback?.loading != true }, ::updatePreview) }
  private val connection = object : ServiceConnection {
@@ -122,7 +127,7 @@ class MainActivity : Activity() {
  private val ticker = object : Runnable {
   override fun run() {
    updatePlayback()
-   if(page==Page.LIBRARY || page==Page.BOOK) updateJobLabels()
+   if(page in setOf(Page.LIBRARY,Page.BOOK,Page.QUEUE)) updateJobLabels()
    refresh.postDelayed(this, 1000)
   }
  }
@@ -227,6 +232,7 @@ class MainActivity : Activity() {
  override fun onStart() {
   super.onStart()
   jobPrefs.registerOnSharedPreferenceChangeListener(observeJobs)
+  queuePrefs.registerOnSharedPreferenceChangeListener(observeQueue)
   bound = bindService(Intent(this, PlaybackService::class.java), connection, Context.BIND_AUTO_CREATE)
  }
  override fun onResume() { super.onResume(); if(page==Page.LIBRARY) render(); refresh.post(ticker) }
@@ -238,6 +244,7 @@ class MainActivity : Activity() {
  }
  override fun onStop() {
   jobPrefs.unregisterOnSharedPreferenceChangeListener(observeJobs)
+  queuePrefs.unregisterOnSharedPreferenceChangeListener(observeQueue)
   if (bound) unbindService(connection)
   bound = false
   playback = null
@@ -255,6 +262,56 @@ class MainActivity : Activity() {
   else super.onBackPressed()
  }
 
+ private fun queuePage() {
+  val entries=queue.entries()
+  section(root).also { header ->
+   heading(header,"Cola de conversión","Los libros se procesan uno a la vez.")
+   if(entries.any { !it.paused }) button(header,"Procesar cola") {
+    preview.stop()
+    startForegroundService(Intent(this,ConvertService::class.java).setAction(ConvertService.RUN_QUEUE))
+   }
+   if(entries.isEmpty()) label(header,"Al elegir una voz puedes agregar el libro a la cola.",14)
+  }
+  entries.forEachIndexed { index,entry ->
+   val book=libraryBook(File(docs,entry.book))
+   val active=ConversionJobs.activeBook==entry.book
+   section(root).also { panel ->
+    label(panel,book?.title ?: "Libro no disponible",22)
+    val stage=jobs.read(entry.book)
+    val state=if(active) stage?.stage?.label ?: "Iniciando" else if(entry.paused) stage?.stage
+     ?.takeIf { it in setOf(ConversionStage.ERROR,ConversionStage.INTERRUPTED,ConversionStage.PAUSED) }
+     ?.label ?: "En pausa" else "Pendiente"
+    label(panel,"$state · ${narrator(entry.voice)?.label.orEmpty()}",14)
+    if(active && stage!=null) {
+     val progress=progress(panel)
+     val status=label(panel,"",14)
+     jobLabels[entry.book]=JobBinding(stage.stage,status,progress)
+     updateJobLabels()
+    }
+    val scroller=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
+    val actions=row().also(scroller::addView)
+    panel.addView(scroller)
+    if(active) actionButton(actions,"Pausar") {
+     startService(Intent(this,ConvertService::class.java).setAction(ConvertService.PAUSE).putExtra("id",entry.book))
+    } else {
+     actionButton(actions,if(entry.paused) "Reanudar" else "Pausar") { queue.setPaused(entry.book,!entry.paused) }
+     if(index>0) iconButton(actions,EditorialIcon.UP,"Subir prioridad de ${book?.title.orEmpty()}") {
+      queue.move(entry.book,-1)
+     }
+     if(index<entries.lastIndex) iconButton(actions,EditorialIcon.DOWN,"Bajar prioridad de ${book?.title.orEmpty()}") {
+      queue.move(entry.book,1)
+     }
+     actionButton(actions,"Retirar") {
+      editorialBuilder().setTitle("¿Retirar de la cola?")
+       .setMessage("Los audios y fragmentos guardados se conservan.")
+       .setPositiveButton("Retirar") { _,_ -> if(ConversionJobs.activeBook!=entry.book) queue.remove(entry.book) }
+       .setNegativeButton("Cancelar",null).show()
+     }
+    }
+   }
+  }
+ }
+
  private fun showPage(target: Page) {
   if (page == Page.LIBRARY && target != Page.LIBRARY) libraryScroll = scroll.scrollY
   if (target == Page.PLAYER && page != Page.PLAYER) returnPage = page
@@ -264,7 +321,7 @@ class MainActivity : Activity() {
   voiceStatus = null
   jobLabels.clear()
   root.removeAllViews()
-  val tabPage=if(page in setOf(Page.BOOK,Page.COLLECTIONS)) Page.LIBRARY else page
+  val tabPage=if(page in setOf(Page.BOOK,Page.COLLECTIONS,Page.QUEUE)) Page.LIBRARY else page
   tabs.forEach { (item,pair) ->
    val (tab,caption)=pair
    val active=item==tabPage
@@ -282,6 +339,7 @@ class MainActivity : Activity() {
    Page.SETTINGS -> settingsPage()
    Page.BOOK -> bookPage()
    Page.COLLECTIONS -> collectionsPage()
+   Page.QUEUE -> queuePage()
   }
   val targetScroll = if (page == Page.LIBRARY) libraryScroll else 0
   scroll.post { if (page == target) scroll.scrollTo(0,targetScroll) }
@@ -296,7 +354,7 @@ class MainActivity : Activity() {
 
  private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
  private fun refreshContent() {
-  if(page==Page.LIBRARY) render() else if(page in setOf(Page.BOOK,Page.COLLECTIONS,Page.SETTINGS)) {
+  if(page==Page.LIBRARY) render() else if(page in setOf(Page.BOOK,Page.COLLECTIONS,Page.SETTINGS,Page.QUEUE)) {
    val offset=scroll.scrollY
    showPage(page)
    scroll.post { scroll.scrollTo(0,offset) }
@@ -618,9 +676,10 @@ class MainActivity : Activity() {
  private fun sortBooks() {
   val options=arrayOf("Más recientes","Título","Autor")
   val current=prefs.getInt("bookOrder",0).coerceIn(0,options.lastIndex)
-  AlertDialog.Builder(this).setTitle("Ordenar libros").setSingleChoiceItems(options,current) { dialog,n ->
-   prefs.edit().putInt("bookOrder",n).apply();dialog.dismiss();render()
-  }.show()
+  editorialChoices("Ordenar libros",options.toList(),current) { index ->
+   prefs.edit().putInt("bookOrder",index).apply()
+   render()
+  }
  }
  private fun emptyLibrary() {
   val feature=section(library).apply {
@@ -957,7 +1016,7 @@ class MainActivity : Activity() {
   }
  }
  private fun confirmCancel(book: LibraryBook) {
-  AlertDialog.Builder(this).setTitle("¿Interrumpir la conversión?")
+  editorialBuilder().setTitle("¿Interrumpir la conversión?")
    .setMessage("Podrás reanudar con los fragmentos ya verificados. El motor puede necesitar terminar el fragmento actual.")
    .setPositiveButton("Interrumpir") { _,_ ->
     startService(Intent(this,ConvertService::class.java).setAction(ConvertService.CANCEL).putExtra("id",book.id))
@@ -971,6 +1030,7 @@ class MainActivity : Activity() {
    "Cambiar portada" to { chooseCustomCover(book) },
    "Guardar en colección" to { editCollection(book) },
    "Exportar texto preparado" to { exportText(book) },
+   "Pronunciación de este libro" to { dictionary(book) },
    (if(favorite(book)) "Quitar de favoritos" else "Añadir a favoritos") to {
     prefs.edit().putBoolean("favorite:${book.id}",!favorite(book)).apply();refreshContent()
    },
@@ -983,13 +1043,13 @@ class MainActivity : Activity() {
   }
   actions["Eliminar documento"]={ confirmDelete(book) }
   val entries=actions.entries.toList()
-  AlertDialog.Builder(this).setTitle(book.title).setItems(entries.map { it.key }.toTypedArray()) { _, index ->
+  editorialBuilder().setTitle(book.title).setItems(entries.map { it.key }.toTypedArray()) { _, index ->
    entries[index].value()
   }.show()
  }
  private fun confirmDelete(book: LibraryBook) {
   if(ConversionJobs.activeBook==book.id) { toast("Interrumpe primero la conversión");return }
-  AlertDialog.Builder(this).setTitle("¿Eliminar «${book.title}»?")
+  editorialBuilder().setTitle("¿Eliminar «${book.title}»?")
    .setMessage("Se eliminarán el documento, los audios y los fragmentos guardados de este libro.")
    .setPositiveButton("Eliminar") { _,_ ->
     if(ConversionJobs.activeBook==book.id) { toast("Conversión en curso");return@setPositiveButton }
@@ -999,6 +1059,7 @@ class MainActivity : Activity() {
     }
     val tombstone=File(cacheDir,"removed-${book.id}")
     if(book.folder.renameTo(tombstone)) {
+     queue.remove(book.id)
      showPage(Page.LIBRARY)
      Thread { tombstone.deleteRecursively() }.start()
     } else toast("No se pudo eliminar el documento")
@@ -1029,13 +1090,13 @@ class MainActivity : Activity() {
  }
  private fun chooseRecording(book: LibraryBook) {
   val options=book.recordings.flatMap { audio -> audio.files.map { "${audio.label} · ${it.extension.uppercase()}" to it } }
-  AlertDialog.Builder(this).setTitle("Grabaciones").setItems(options.map { it.first }.toTypedArray()) { _,index ->
+  editorialBuilder().setTitle("Grabaciones").setItems(options.map { it.first }.toTypedArray()) { _,index ->
    playAudio(options[index].second)
   }.show()
  }
  private fun exportChoices(book: LibraryBook) {
   val options=book.recordings.flatMap { audio -> audio.files.map { "${audio.label} · ${it.extension.uppercase()}" to it } }
-  AlertDialog.Builder(this).setTitle("Exportar audio").setItems(options.map { it.first }.toTypedArray()) { _,index ->
+  editorialBuilder().setTitle("Exportar audio").setItems(options.map { it.first }.toTypedArray()) { _,index ->
    val (label,file)=options[index]
    exportFile=file
    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -1126,7 +1187,7 @@ class MainActivity : Activity() {
  private fun showAudioChapters(file:File) {
   val chapters=chaptersForPlayback(file)
   if(chapters.isEmpty()) { toast("Aún no hay capítulos con posición disponible");return }
-  AlertDialog.Builder(this).setTitle("Capítulos")
+  editorialBuilder().setTitle("Capítulos")
    .setItems(chapters.map { (ms,title) -> "${time(ms)}  $title" }.toTypedArray()) { _,index ->
     playback?.seek(chapters[index].first)
    }.show()
@@ -1156,7 +1217,7 @@ class MainActivity : Activity() {
    )
    if(book.recordings.isNotEmpty()) options["Exportar WAV o MP3"]={ exportChoices(book) }
    val list=options.entries.toList()
-   AlertDialog.Builder(this).setTitle(book.title).setItems(list.map { it.key }.toTypedArray()) { _,n -> list[n].value() }.show()
+   editorialBuilder().setTitle(book.title).setItems(list.map { it.key }.toTypedArray()) { _,n -> list[n].value() }.show()
   }
   val twoPanes=wide && resources.configuration.screenWidthDp>=820
   val stage=if(twoPanes) row() else column()
@@ -1290,25 +1351,24 @@ class MainActivity : Activity() {
  private fun speedText(speed:Float)=speed.toString().removeSuffix(".0").replace('.',',')+"×"
  private fun playbackSpeed() {
   val rates=floatArrayOf(.75f,1f,1.25f,1.5f,1.75f,2f)
-  AlertDialog.Builder(this).setTitle("Velocidad de reproducción")
-   .setSingleChoiceItems(rates.map(::speedText).toTypedArray(),rates.asList().indexOf(prefs.getFloat("playbackSpeed",1f))) { dialog,index ->
-    prefs.edit().putFloat("playbackSpeed",rates[index]).apply()
-    playback?.changeSpeed(rates[index]);updatePlayback();dialog.dismiss()
-   }.show()
+  editorialChoices("Velocidad de reproducción",rates.map(::speedText),rates.asList().indexOf(prefs.getFloat("playbackSpeed",1f))) { index ->
+   prefs.edit().putFloat("playbackSpeed",rates[index]).apply()
+   playback?.changeSpeed(rates[index])
+   updatePlayback()
+  }
  }
  private fun playbackTimer() {
   val minutes=intArrayOf(0,15,30,45,60)
-  AlertDialog.Builder(this).setTitle("Temporizador de apagado")
-   .setItems(minutes.map { if(it==0) "Desactivar" else "$it minutos" }.toTypedArray()) { _,index ->
-    playback?.timer(minutes[index])
-    toast(if(minutes[index]==0) "Temporizador desactivado" else "Pausa en ${minutes[index]} minutos")
-   }.show()
+  editorialChoices("Temporizador de apagado",minutes.map { if(it==0) "Desactivar" else "$it minutos" }) { index ->
+   playback?.timer(minutes[index])
+   toast(if(minutes[index]==0) "Temporizador desactivado" else "Pausa en ${minutes[index]} minutos")
+  }
  }
  private fun bookmarks(file:File) {
   val key="audioMarks:${file.absolutePath}"
   val marks=prefs.getStringSet(key,emptySet()).orEmpty().mapNotNull(String::toIntOrNull).sorted()
   val items=(listOf("Guardar posición actual")+marks.map(::time)).toTypedArray()
-  AlertDialog.Builder(this).setTitle("Marcadores del audiolibro").setItems(items) { _,index ->
+  editorialBuilder().setTitle("Marcadores del audiolibro").setItems(items) { _,index ->
    if(index==0) {
     val at=playback?.position ?: 0
     prefs.edit().putStringSet(key,(marks+at).map(Int::toString).toSet()).apply()
@@ -1349,17 +1409,23 @@ class MainActivity : Activity() {
   actionButton(sample,"Detener") { preview.stop("Muestra detenida") }
   selectorStatus=label(panel,"",13)
   update()
-  val dialog=AlertDialog.Builder(this).setTitle("Voz para la conversión")
+  val dialog=editorialBuilder().setTitle("Voz para la conversión")
    .setView(dialogScroll(panel)).setNegativeButton("Cancelar",null)
-   .setPositiveButton("Convertir") { _,_->startConversion(book,voice.id) }.create()
+   .setNeutralButton("Añadir a la cola") { _,_ ->
+    if(ConversionJobs.activeBook==book.id) toast("Este libro ya se está convirtiendo")
+    else if(queue.enqueue(QueuedConversion(book.id,voice.id,currentPocketMode(),currentNarration()))) showPage(Page.QUEUE)
+    else toast("Este libro ya está en la cola")
+   }.setPositiveButton("Convertir") { _,_->startConversion(book,voice.id) }.create()
   dialog.setOnDismissListener { selectorStatus=null;preview.stop() }
   dialog.show()
+  styleEditorialDialog(dialog)
  }
  private fun currentNarration()=NarrationProfile.read(prefs.getString("narrationProfile",null))
  private fun currentPocketMode()=PocketMode.read(prefs.getString("pocketMode",null))
 
  private fun startConversion(book:LibraryBook,id:Int,fragment:Int=-1,previous:BookConversion?=null) {
   if(ConversionJobs.activeBook!=null) { toast("Ya hay una conversión en curso");return }
+  if(fragment<0 && queue.entries().any { it.book==book.id }) { showPage(Page.QUEUE);return }
   preview.stop()
   selectBook(book.folder)
   startForegroundService(Intent(this,ConvertService::class.java).putExtra("id",book.id)
@@ -1371,13 +1437,13 @@ class MainActivity : Activity() {
  private fun chooseRegeneration(book:LibraryBook) {
   val eligible=neuralNarrators.filter { File(latestNeuralParts(book.folder,it.id),"chunks.json").isFile }
   if(eligible.isEmpty()) { toast("Convierte primero con esta versión para guardar los fragmentos");return }
-  AlertDialog.Builder(this).setTitle("Grabación que quieres reparar")
+  editorialBuilder().setTitle("Grabación que quieres reparar")
    .setItems(eligible.map { it.label }.toTypedArray()) { _,index ->
     val voice=eligible[index]
     try {
      val chunks=org.json.JSONArray(File(latestNeuralParts(book.folder,voice.id),"chunks.json").readText())
      val labels=Array(chunks.length()) { n -> "${n+1}. ${chunks.getString(n)}" }
-     AlertDialog.Builder(this).setTitle("Regenerar fragmento").setItems(labels) { _,n ->
+     editorialBuilder().setTitle("Regenerar fragmento").setItems(labels) { _,n ->
       startConversion(book,voice.id,n)
      }.setNegativeButton("Cancelar",null).show()
     } catch(e:Exception) { toast(e.message ?: "No se pudieron abrir los fragmentos") }
@@ -1596,9 +1662,10 @@ class MainActivity : Activity() {
    setSelection((existing?.icon ?: 0).coerceIn(0,3))
   }
   panel.addView(icons)
-  val dialog=AlertDialog.Builder(this).setTitle(if(existing==null) "Nueva colección" else "Editar colección")
+  val dialog=editorialBuilder().setTitle(if(existing==null) "Nueva colección" else "Editar colección")
    .setView(panel).setPositiveButton("Guardar",null).setNegativeButton("Cancelar",null).create()
   dialog.setOnShowListener {
+   styleEditorialDialog(dialog)
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
     val value=name.text.toString().trim().take(80)
     val books=booksIn(docs)
@@ -1618,7 +1685,7 @@ class MainActivity : Activity() {
  private fun editCollection(book:LibraryBook) {
   val labels=shelves.list(booksIn(docs)).map(EditorialShelf::name)
   val choices=labels+listOf("Nueva colección","Quitar de colección")
-  AlertDialog.Builder(this).setTitle("Colección de «${book.title}»").setItems(choices.toTypedArray()) { _,index ->
+  editorialBuilder().setTitle("Colección de «${book.title}»").setItems(choices.toTypedArray()) { _,index ->
    if(index==labels.size) editShelf(null,book)
    else { shelves.assign(book,labels.getOrNull(index));refreshContent() }
   }.show()
@@ -1643,7 +1710,7 @@ class MainActivity : Activity() {
    val current=keys.indexOf(appearance).coerceAtLeast(0)
    pill(block,choices[current])
    actionButton(block,"Ambiente de biblioteca") {
-    AlertDialog.Builder(this).setTitle("Ambiente de biblioteca")
+    editorialBuilder().setTitle("Ambiente de biblioteca")
      .setSingleChoiceItems(choices,current) { dialog,index ->
       prefs.edit().putString("libraryAmbience",keys[index]).apply();dialog.dismiss();recreate()
      }.show()
@@ -1651,7 +1718,7 @@ class MainActivity : Activity() {
    actionButton(block,"Tema claro, oscuro o automático") {
     val modes=arrayOf("Claro","Oscuro","Automático")
     val keys=arrayOf("light","dark","system")
-    AlertDialog.Builder(this).setTitle("Apariencia").setItems(modes) { _,index ->
+    editorialBuilder().setTitle("Apariencia").setItems(modes) { _,index ->
      prefs.edit().putString("appearance",keys[index]).apply();recreate()
     }.show()
    }
@@ -1659,26 +1726,26 @@ class MainActivity : Activity() {
   settingsSection().also { block ->
    label(block,"Voz y narración",23)
    actionButton(block,"Predeterminada · ${defaultVoice().label}") {
-    AlertDialog.Builder(this).setTitle("Voz predeterminada")
+    editorialBuilder().setTitle("Voz predeterminada")
      .setItems(narrators.map { it.label }.toTypedArray()) { _,index ->
       prefs.edit().putInt("defaultNarrator",narrators[index].id).apply();showPage(Page.SETTINGS)
      }.show()
    }
    actionButton(block,"Narración · ${currentNarration().label}") {
-    AlertDialog.Builder(this).setTitle("Perfil de narración")
+    editorialBuilder().setTitle("Perfil de narración")
      .setSingleChoiceItems(NarrationProfile.entries.map { it.label }.toTypedArray(),currentNarration().ordinal) { dialog,index ->
       prefs.edit().putString("narrationProfile",NarrationProfile.entries[index].name).apply()
       dialog.dismiss();showPage(Page.SETTINGS)
      }.show()
    }
    actionButton(block,"PocketTTS · ${currentPocketMode().label}") {
-    AlertDialog.Builder(this).setTitle("Hilos de PocketTTS")
+    editorialBuilder().setTitle("Hilos de PocketTTS")
      .setSingleChoiceItems(PocketMode.entries.map { it.label }.toTypedArray(),currentPocketMode().ordinal) { dialog,index ->
       prefs.edit().putString("pocketMode",PocketMode.entries[index].name).apply()
       dialog.dismiss();showPage(Page.SETTINGS)
      }.show()
    }
-   actionButton(block,"Diccionario de pronunciación",false,::dictionary)
+   actionButton(block,"Diccionario de pronunciación") { dictionary() }
   }
   settingsSection().also { block ->
    label(block,"Reproducción",23)
@@ -1690,7 +1757,7 @@ class MainActivity : Activity() {
    actionButton(block,"Importar WAV para PocketTTS",false,::importReference)
    val reference=File(filesDir,"pocket-reference.wav")
    actionButton(block,"Restaurar referencia predeterminada") {
-    AlertDialog.Builder(this).setTitle("¿Restaurar la referencia Alex?")
+    editorialBuilder().setTitle("¿Restaurar la referencia Alex?")
      .setMessage("Las grabaciones ya creadas se conservan. Las próximas conversiones usarán la referencia integrada.")
      .setPositiveButton("Restaurar") { _,_->
       if(ConversionJobs.activeBook!=null) toast("Espera a que termine la conversión")
@@ -1704,6 +1771,8 @@ class MainActivity : Activity() {
   }
   settingsSection().also { block ->
    label(block,"Almacenamiento y rendimiento",23)
+   actionButton(block,"Cola de conversión") { showPage(Page.QUEUE) }
+   actionButton(block,"Uso de almacenamiento",false,::showStorage)
    label(block,"Espacio libre · ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}",14)
    actionButton(block,"Limpiar archivos temporales") {
     preview.stop()
@@ -1738,8 +1807,37 @@ class MainActivity : Activity() {
    actionButton(block,"Licencias y atribuciones",false,::showLicenses)
   }
  }
+ private fun showStorage() {
+  work.execute {
+   val measured=runCatching { StorageInventory.read(this) }
+   refresh.post {
+    if(isDestroyed || page!=Page.SETTINGS) return@post
+    val storage=measured.getOrNull()
+    if(storage==null) { toast("No se pudo medir el almacenamiento");return@post }
+    fun display(bytes:Long)=android.text.format.Formatter.formatFileSize(this,bytes)
+    val panel=column().apply { setPadding(dp(20),dp(8),dp(20),dp(12)) }
+    val rows=listOf(
+     "Aplicación y dependencias" to storage.apk,
+     "Modelos dentro de la aplicación" to storage.embeddedModels,
+     "Modelos extraídos para síntesis" to storage.extractedModels,
+     "Bibliotecas nativas extraídas" to storage.nativeLibraries,
+     "Configuración, referencias y diccionarios" to storage.support,
+     "Caché y temporales" to storage.cache,
+     "Documentos personales" to storage.documents,
+     "Audios y fragmentos" to storage.audio,
+     "Espacio disponible" to storage.free
+    )
+    label(panel,"${display(storage.required)} de ${display(MAX_INSTALLED_BYTES)}",24)
+    label(panel,"Los modelos empaquetados están incluidos en el tamaño de la aplicación.",14)
+    rows.forEach { (name,bytes) -> label(panel,"$name · ${display(bytes)}",15) }
+    editorialBuilder().setTitle("Uso de almacenamiento").setView(dialogScroll(panel))
+     .setPositiveButton("Cerrar",null).show()
+   }
+  }
+ }
+
  private fun importReference() {
-  AlertDialog.Builder(this).setTitle("Referencia autorizada")
+  editorialBuilder().setTitle("Referencia autorizada")
    .setMessage("Usa tu propia voz o una grabación con permiso explícito para síntesis. WAV PCM mono de 3 a 20 segundos.")
    .setPositiveButton("Tengo autorización") { _,_->
     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE),12)
@@ -1749,14 +1847,67 @@ class MainActivity : Activity() {
   val bundled=assets.list("licenses").orEmpty().map { "licenses/$it" }
   val models=listOf("kokoro/LICENSE","piper/MODEL_CARD","pocket/LICENSE","pocket/VOICE-NOTICE.txt","supertonic/LICENSE")
   val paths=bundled+models
-  AlertDialog.Builder(this).setTitle("Licencias y atribuciones").setItems(paths.toTypedArray()) { _,index ->
+  editorialBuilder().setTitle("Licencias y atribuciones").setItems(paths.toTypedArray()) { _,index ->
    val path=paths[index]
    val text=runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrElse { "No disponible" }
    val panel=column().apply { setPadding(dp(16),dp(8),dp(16),dp(8)) }
    label(panel,text,14).setTextIsSelectable(true)
-   AlertDialog.Builder(this).setTitle(path.substringAfterLast('/')).setView(dialogScroll(panel)).setPositiveButton("Cerrar",null).show()
+   editorialBuilder().setTitle(path.substringAfterLast('/')).setView(dialogScroll(panel)).setPositiveButton("Cerrar",null).show()
   }.show()
  }
+ private fun editorialBuilder():AlertDialog.Builder=object:AlertDialog.Builder(this,
+  if(darkTheme) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert) {
+  override fun show():AlertDialog=super.show().also(::styleEditorialDialog)
+ }
+
+ private fun styleEditorialDialog(dialog:AlertDialog) {
+  val window=dialog.window ?: return
+  val bounds=if(android.os.Build.VERSION.SDK_INT>=30) windowManager.currentWindowMetrics.bounds.width()
+   else resources.displayMetrics.widthPixels
+  window.setBackgroundDrawable(window.decorView.rounded(sand(),24f,palette.border))
+  window.setLayout(minOf(dp(540),(bounds-dp(32)).coerceAtLeast(dp(200))),-2)
+  listOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL).forEach { which ->
+   dialog.getButton(which)?.apply {
+    isAllCaps=false
+    typeface=type.bold
+    setTextColor(palette.accent)
+    minimumHeight=dp(48)
+   }
+  }
+  val titleId=resources.getIdentifier("alertTitle","id","android")
+  if(titleId!=0) dialog.findViewById<TextView>(titleId)?.apply {
+   typeface=type.serif
+   setTextColor(ink())
+   textSize=23f
+  }
+ }
+
+ private fun editorialChoices(title:String,items:List<String>,selected:Int=-1,choose:(Int)->Unit) {
+  val panel=column().apply { setPadding(dp(14),dp(6),dp(14),dp(8)) }
+  val dialog=editorialBuilder().setTitle(title).setView(dialogScroll(panel)).setNegativeButton("Cerrar",null).create()
+  items.forEachIndexed { index,item ->
+   val choice=Button(this).apply {
+    text=item
+    isAllCaps=false
+    isSelected=index==selected
+    typeface=if(isSelected) type.bold else type.sans
+    textSize=15f
+    gravity=Gravity.START or Gravity.CENTER_VERTICAL
+    minHeight=dp(48)
+    minimumHeight=dp(48)
+    setTextColor(if(isSelected) palette.onAccent else ink())
+    backgroundTintList=null
+    background=editorialRipple(if(isSelected) palette.accent else navColor(),12f,palette.accent)
+    stateListAnimator=null
+    setPadding(dp(12),dp(4),dp(12),dp(4))
+    setOnClickListener { dialog.dismiss();choose(index) }
+   }
+   panel.addView(choice,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(5) })
+  }
+  dialog.show()
+  styleEditorialDialog(dialog)
+ }
+
  private fun dialogScroll(panel: View)=ScrollView(this).apply { setBackgroundColor(sand());addView(panel) }
 
  companion object {
@@ -1830,26 +1981,26 @@ class MainActivity : Activity() {
    val tools=row().also(panel::addView)
    actionButton(tools,"Vista") {
     val options=arrayOf("Una / dos páginas","Tema del lector","Tamaño de letra","Interlineado")
-    AlertDialog.Builder(this).setTitle("Visualización").setItems(options) { _,option ->
+    editorialBuilder().setTitle("Visualización").setItems(options) { _,option ->
      when(option) {
       0 -> {doublePage=!doublePage;update()}
-      1 -> AlertDialog.Builder(this).setTitle("Tema del lector").setItems(arrayOf("Usar tema de la app","Claro","Sepia","Oscuro")) { _,n ->
+      1 -> editorialBuilder().setTitle("Tema del lector").setItems(arrayOf("Usar tema de la app","Claro","Sepia","Oscuro")) { _,n ->
        prefs.edit().putString("readerTheme",arrayOf("default","light","sepia","dark")[n]).apply();styleReader()
       }.show()
-      2 -> AlertDialog.Builder(this).setTitle("Tamaño de letra").setItems(arrayOf("16 sp","18 sp","22 sp","26 sp","32 sp")) { _,n ->
+      2 -> editorialBuilder().setTitle("Tamaño de letra").setItems(arrayOf("16 sp","18 sp","22 sp","26 sp","32 sp")) { _,n ->
        prefs.edit().putFloat("readerSize",floatArrayOf(16f,18f,22f,26f,32f)[n]).apply();styleReader()
       }.show()
-      3 -> AlertDialog.Builder(this).setTitle("Interlineado").setItems(arrayOf("Compacto","Cómodo","Amplio")) { _,n ->
+      3 -> editorialBuilder().setTitle("Interlineado").setItems(arrayOf("Compacto","Cómodo","Amplio")) { _,n ->
        prefs.edit().putFloat("readerLineHeight",floatArrayOf(1.1f,1.25f,1.5f)[n]).apply();styleReader()
       }.show()
      }
     }.show()
    }
-   actionButton(tools,"Buscar"){val q=EditText(this).apply{hint="Palabra o frase"};android.app.AlertDialog.Builder(this).setTitle("Buscar en libro").setView(q).setPositiveButton("Buscar"){_,_->val term=q.text.toString().trim();val found=if(term.isEmpty())-1 else pages.indices.firstOrNull{pages[it].contains(term,true)}?:-1;if(found>=0){index=found;update()}else toast("Sin coincidencias")}.setNegativeButton("Cancelar",null).show()}
+   actionButton(tools,"Buscar"){val q=EditText(this).apply{hint="Palabra o frase"};editorialBuilder().setTitle("Buscar en libro").setView(q).setPositiveButton("Buscar"){_,_->val term=q.text.toString().trim();val found=if(term.isEmpty())-1 else pages.indices.firstOrNull{pages[it].contains(term,true)}?:-1;if(found>=0){index=found;update()}else toast("Sin coincidencias")}.setNegativeButton("Cancelar",null).show()}
    val annotations=row().also(panel::addView)
-   actionButton(annotations,"Nota"){val key="note:"+f.name+":"+index;val note=EditText(this).apply{setText(prefs.getString(key,""))};android.app.AlertDialog.Builder(this).setTitle("Anotación").setView(note).setPositiveButton("Guardar"){_,_->prefs.edit().putString(key,note.text.toString()).apply()}.setNegativeButton("Cancelar",null).show()}
+   actionButton(annotations,"Nota"){val key="note:"+f.name+":"+index;val note=EditText(this).apply{setText(prefs.getString(key,""))};editorialBuilder().setTitle("Anotación").setView(note).setPositiveButton("Guardar"){_,_->prefs.edit().putString(key,note.text.toString()).apply()}.setNegativeButton("Cancelar",null).show()}
    actionButton(annotations,"Marcador") {
-    AlertDialog.Builder(this).setTitle("Marcador de lectura").setItems(arrayOf("Guardar posición","Ir al marcador")) { _,choice ->
+    editorialBuilder().setTitle("Marcador de lectura").setItems(arrayOf("Guardar posición","Ir al marcador")) { _,choice ->
      if(choice==0) {prefs.edit().putInt("mark:"+f.name,index).apply();toast("Marcador guardado")}
      else {index=prefs.getInt("mark:"+f.name,index).coerceIn(0,pages.lastIndex);update()}
     }.show()
@@ -1859,19 +2010,53 @@ class MainActivity : Activity() {
   }catch(e:Exception){toast(e.message?:"No se pudo abrir el libro")}
  }
 
- private fun dictionary(){
-  val dict=Pronunciation(this);val panel=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(8))}
-  val word=EditText(this).apply{hint="Palabra original"};panel.addView(word)
-  val spoken=EditText(this).apply{hint="Cómo debe sonar (vacío para eliminar)"};panel.addView(spoken)
-  val j=dict.entries();val entries=j.keys().asSequence().sorted().joinToString("\n"){it+" → "+j.optString(it)}
-  label(panel,entries.ifBlank{"Sin reglas personalizadas"},14)
-  android.app.AlertDialog.Builder(this).setTitle("Diccionario de pronunciación").setView(ScrollView(this).apply{addView(panel)}).setPositiveButton("Guardar"){_,_->if(word.text.toString().trim().isNotEmpty()){dict.save(word.text.toString().trim(),spoken.text.toString().trim());toast("Regla guardada")}else toast("Escribe una palabra")}.setNegativeButton("Cerrar",null).show()
+ private fun dictionary(book:LibraryBook?=null) {
+  val dictionary=Pronunciation(this)
+  val panel=column().apply { setPadding(dp(18),dp(6),dp(18),dp(8)) }
+  label(panel,book?.title ?: "Reglas para toda la biblioteca",19)
+  label(panel,"La regla afecta las conversiones futuras. El documento se conserva.",14)
+  val word=EditText(this).apply { hint="Término original";typeface=type.sans }
+  val spoken=EditText(this).apply { hint="Pronunciación sugerida";typeface=type.sans }
+  panel.addView(word)
+  panel.addView(spoken)
+  val entries=dictionary.entries(book?.id)
+  val terms=entries.keys().asSequence().sorted().toList()
+  if(terms.isEmpty()) label(panel,"Aún no hay reglas para este ámbito.",14)
+  else actionButton(panel,"Editar una regla") {
+   editorialChoices("Reglas guardadas",terms) { index ->
+    word.setText(terms[index])
+    spoken.setText(entries.getString(terms[index]))
+   }
+  }
+  actionButton(panel,"Escuchar muestra") {
+   val voice=defaultVoice()
+   val sample=spoken.text.toString().trim()
+   if(voice.id<0) toast("Selecciona una voz neuronal para la muestra")
+   else if(sample.isEmpty()) spoken.error="Escribe cómo debe sonar"
+   else preview.request(voice,sample)
+  }
+  val dialog=editorialBuilder().setTitle("Diccionario de pronunciación").setView(dialogScroll(panel))
+   .setPositiveButton("Guardar",null).setNegativeButton("Cerrar",null).create()
+  dialog.setOnDismissListener { preview.stop() }
+  dialog.setOnShowListener {
+   styleEditorialDialog(dialog)
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+    val term=word.text.toString().trim()
+    val sample=spoken.text.toString().trim()
+    if(term.isBlank()) word.error="Escribe el término original"
+    else runCatching { dictionary.save(term,sample,book?.id) }.onSuccess {
+     dialog.dismiss()
+     toast(if(sample.isEmpty()) "Regla retirada" else "Regla guardada")
+    }.onFailure { spoken.error=it.message }
+   }
+  }
+  dialog.show()
  }
  private fun editBook(f:File){
   val fields=LinearLayout(this).apply{orientation=1}
   val title=EditText(this).apply{setText(titleOf(f));hint="Título"};fields.addView(title)
   val author=EditText(this).apply{setText(authorOf(f));hint="Autor"};fields.addView(author)
-  android.app.AlertDialog.Builder(this).setTitle("Editar libro").setView(fields).setPositiveButton("Guardar"){_,_->File(f,"title").writeText(title.text.toString());File(f,"author").writeText(author.text.toString());refreshContent()}.setNegativeButton("Cancelar",null).show()
+  editorialBuilder().setTitle("Editar libro").setView(fields).setPositiveButton("Guardar"){_,_->File(f,"title").writeText(title.text.toString());File(f,"author").writeText(author.text.toString());refreshContent()}.setNegativeButton("Cancelar",null).show()
  }
 
  override fun onActivityResult(request:Int,result:Int,data:Intent?){

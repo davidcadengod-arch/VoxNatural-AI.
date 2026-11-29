@@ -272,6 +272,14 @@ jobs:
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
             com.voxnatural.app.integral.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
           grep -E '^OK \(' qa-device/synthesis.txt
+          package=com.voxnatural.app.integral
+          adb shell am instrument -w -e class com.voxnatural.app.InstalledStorageTest \
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/storage-test.txt
+          grep -E '^OK \(' qa-device/storage-test.txt
+          adb exec-out run-as "$package" cat files/qa-storage.txt > qa-device/installed-storage.txt
+          cat qa-device/installed-storage.txt
+          stat -c 'apk_file_bytes=%s' runtime-apk/VoxNatural-Pruebas.apk
+
       - uses: actions/upload-artifact@v4
         if: always() && steps.virtualization.outputs.available == 'true'
         with:

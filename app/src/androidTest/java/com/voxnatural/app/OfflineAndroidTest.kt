@@ -125,6 +125,38 @@ class OfflineAndroidTest {
   assertThrows(Exception::class.java) { DocumentText.prepare(file,"archivo.epub") }
  }
 
+ @Test fun queuePersistsOrderWithoutDuplicatingJobs() {
+  val queue=ConversionQueue(context)
+  val first=java.util.UUID.randomUUID().toString()
+  val second=java.util.UUID.randomUUID().toString()
+  try {
+   val entry=QueuedConversion(first,300,PocketMode.FAST,NarrationProfile.MEDICAL)
+   assertTrue(queue.enqueue(entry))
+   assertFalse(queue.enqueue(entry.copy(voice=28)))
+   assertTrue(queue.enqueue(entry.copy(book=second)))
+   assertTrue(queue.move(second,-1))
+   assertTrue(queue.setPaused(first,true))
+   val restored=ConversionQueue(context).entries().filter { it.book==first || it.book==second }
+   assertEquals(listOf(second,first),restored.map { it.book })
+   assertEquals(entry.copy(paused=true),restored.last())
+  } finally {
+   queue.remove(first)
+   queue.remove(second)
+  }
+ }
+
+ @Test fun documentPronunciationDoesNotOverrideAnotherDocument() {
+  val book=java.util.UUID.randomUUID().toString()
+  val other=java.util.UUID.randomUUID().toString()
+  val pronunciation=Pronunciation(context)
+  val original="No administrar 0,25 mg."
+  try {
+   pronunciation.save("mg","miligramos",book)
+   assertEquals("No administrar 0,25 miligramos.",Pronunciation(context).apply(original,book))
+   assertEquals(original,Pronunciation(context).apply(original,other))
+  } finally { pronunciation.save("mg","",book) }
+ }
+
  @Test fun synthesizesKokoro() = synthesize(28)
  @Test fun synthesizesPiper() = synthesize(100)
  @Test fun synthesizesPocket() = synthesize(300)
@@ -151,5 +183,17 @@ class OfflineAndroidTest {
   } finally {
    player.release()
   }
+ }
+}
+
+class InstalledStorageTest {
+ @Test fun recordsActualApkAndExtractedModelBytes() {
+  val context=InstrumentationRegistry.getInstrumentation().targetContext
+  val inventory=StorageInventory.read(context)
+  assertTrue(inventory.apk>0)
+  assertTrue(inventory.embeddedModels>0)
+  assertTrue(inventory.extractedModels>0)
+  assertTrue(inventory.required in 1..MAX_INSTALLED_BYTES)
+  File(context.filesDir,"qa-storage.txt").writeText(inventory.evidence())
  }
 }
