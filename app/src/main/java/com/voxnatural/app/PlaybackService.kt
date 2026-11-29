@@ -54,10 +54,9 @@ class PlaybackService : Service() {
  internal val streamVoice get()=stream?.voice
  internal val chapter get()=stream?.chapter(streamIndex)
  internal val streamMessage get()=when {
-  stream==null -> null
-  loading && bufferedOnce -> "Búfer agotado · esperando el siguiente fragmento"
-  loading -> "Preparando el búfer de inicio"
-  else -> null
+  stream==null || player!=null || !loading -> null
+  bufferedOnce -> "Búfer agotado · esperando el siguiente fragmento"
+  else -> "Preparando el búfer de inicio"
  }
  private val periodicSave = object : Runnable {
   override fun run() {

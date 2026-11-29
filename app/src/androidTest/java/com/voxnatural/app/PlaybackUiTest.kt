@@ -68,6 +68,7 @@ class PlaybackUiTest {
   val oldPath=prefs.getString("lastAudioPath",null)
   val oldVoice=prefs.getInt("lastStreamVoice",-1)
   val oldCheckpoint=prefs.getString("lastStreamCheckpoint",null)
+  val position="progressive:${folder.name}:${parts.name}"
   prefs.edit().putBoolean("notificationPrompted",true).commit()
   File(folder,"name").writeText("Beta 4 progresiva.txt")
   File(folder,"text").writeText("Primera página. Segunda página.")
@@ -84,18 +85,21 @@ class PlaybackUiTest {
    opened=activity
    eventually(activity) { root -> click(root,"Escuchar durante la conversión") }
    eventually(activity) { root -> texts(root).contains("Preparando el búfer de inicio") }
+   assertTrue(prefs.getInt(position,0)==0)
    writeWave(File(parts,"1.wav"),2)
    File(parts,"1.done").writeText("ok")
    eventually(activity) { root -> texts(root).any { it=="Búfer agotado · esperando el siguiente fragmento" } }
-   assertTrue(prefs.getInt("progressive:${folder.name}:${parts.name}",0)>=4000)
+   assertTrue("Both available fragments should have played",prefs.getInt(position,0)==4000)
+   writeWave(File(parts,"2.wav"),2)
+   File(parts,"2.done").writeText("ok")
+   eventually(activity) { prefs.getInt(position,0)==6000 }
   } finally {
    opened?.let { activity -> instrumentation.runOnMainSync { activity.finish() } }
    context.stopService(Intent(context,PlaybackService::class.java))
    instrumentation.waitForIdleSync()
    prefs.edit().putString("lastAudioPath",oldPath).putBoolean("notificationPrompted",oldPrompt)
     .putInt("lastStreamVoice",oldVoice).putString("lastStreamCheckpoint",oldCheckpoint)
-    .remove("progressive:${folder.name}:${parts.name}")
-    .remove("progressive:${folder.name}:${parts.name}:merged").apply()
+    .remove(position).remove("$position:merged").apply()
    context.getSharedPreferences("jobs",Context.MODE_PRIVATE).edit().remove("book:${folder.name}").apply()
    ConversionJobs.activeBook=null
    folder.deleteRecursively()
