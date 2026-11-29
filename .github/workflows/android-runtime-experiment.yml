@@ -269,7 +269,7 @@ jobs:
           name: VoxNatural-Editorial-capturas
           path: qa-device/editorial/
       - name: Verify synthesis and document handling offline
-        if: steps.emulator.outputs.ready == 'true'
+        if: ${{ !cancelled() && steps.emulator.outputs.ready == 'true' }}
         run: |
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
             com.voxnatural.app.beta4editorial.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt

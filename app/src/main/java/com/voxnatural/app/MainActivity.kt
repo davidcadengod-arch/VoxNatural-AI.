@@ -707,12 +707,6 @@ class MainActivity : Activity() {
    val visual=FrameLayout(this)
    card.addView(visual,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(9) })
    visual.addView(art,FrameLayout.LayoutParams(dp(artWidth),dp((artWidth*1.42).toInt()),Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-   val menu=LinearLayout(this).apply { elevation=dp(7).toFloat() }
-   visual.addView(menu,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END))
-   iconButton(menu,EditorialIcon.MORE,"Opciones de ${book.title}") { bookMenu(book) }.apply {
-    background=android.graphics.drawable.InsetDrawable(editorialRipple(0xdd12271f.toInt(),90f,ivory),dp(8))
-    setImageDrawable(EditorialIcon.MORE.drawable(ivory,dp(21)))
-   }
   } else card.addView(art)
   val info=column()
   card.addView(info,if(grid) LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(0,-2,1f))
@@ -720,6 +714,7 @@ class MainActivity : Activity() {
   val playable=book.recordings.firstOrNull()?.let(::preferredFile)
   label(info,book.title,if(grid) 21 else 22).apply {
    maxLines=if(grid) 3 else 2;ellipsize=TextUtils.TruncateAt.END
+   if(grid) minLines=3
   }
   label(info,book.author,13).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END }
   val state=when {
@@ -729,7 +724,16 @@ class MainActivity : Activity() {
    job?.stage in setOf(ConversionStage.INTERRUPTED,ConversionStage.PAUSED,ConversionStage.ERROR) -> job!!.stage.label
    else -> book.format
   }
-  pill(info,state,if(playable!=null) palette.success else palette.accent)
+  val metadata=if(grid) row().also(info::addView) else info
+  pill(metadata,state,if(playable!=null) palette.success else palette.accent).apply {
+   if(grid) maxWidth=dp((width-43).coerceAtLeast(50))
+  }
+  if(grid) {
+   metadata.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
+   iconButton(metadata,EditorialIcon.MORE,"Opciones de ${book.title}") { bookMenu(book) }.apply {
+    background=android.graphics.drawable.InsetDrawable(editorialRipple(navColor(),90f,palette.accent),dp(8))
+   }
+  }
   if(!grid) label(info,readingProgress(book.folder),11).apply { maxLines=1 }
   if(playable!=null) {
    val at=playbackPosition(playable)

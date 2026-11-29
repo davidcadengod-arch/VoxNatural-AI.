@@ -311,23 +311,24 @@ class EditorialUiTest {
   }
  }
  private fun tapCoverMenu(accessibilityLabel:String) {
-  val center=IntArray(2)
+  val time=SystemClock.uptimeMillis()
   onMain { root ->
    val target=views(root).first { it.contentDescription==accessibilityLabel && it.isShown }
-   target.getLocationOnScreen(center)
-   center[0]+=target.width/2
-   center[1]+=target.height/2
-  }
-  val time=SystemClock.uptimeMillis()
-  for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
-   val touch=MotionEvent.obtain(time,SystemClock.uptimeMillis(),action,center[0].toFloat(),center[1].toFloat(),0)
-   touch.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
-   try { assertTrue(instrumentation.uiAutomation.injectInputEvent(touch,true)) }
-   finally { touch.recycle() }
+   val visible=android.graphics.Rect()
+   assertTrue("Cover menu is outside the visible library",target.getGlobalVisibleRect(visible))
+   val activity=requireNotNull(opened)
+   for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+    val touch=MotionEvent.obtain(time,SystemClock.uptimeMillis(),action,visible.exactCenterX(),visible.exactCenterY(),0)
+    touch.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+    try { assertTrue("App window did not handle cover menu touch",activity.dispatchTouchEvent(touch)) }
+    finally { touch.recycle() }
+   }
   }
   instrumentation.uiAutomation.waitForIdle(450,4000)
-  assertTrue(instrumentation.uiAutomation.rootInActiveWindow
-   .findAccessibilityNodeInfosByText("Cambiar portada").isNotEmpty())
+  capture("02-grid-menu")
+  val current=instrumentation.uiAutomation.rootInActiveWindow
+  val actions=current.findAccessibilityNodeInfosByText("Cambiar portada")
+  assertTrue("Expected cover menu, got ${current.className}",actions.isNotEmpty())
   instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
  }
  private fun onMain(action:(View)->Unit) {
