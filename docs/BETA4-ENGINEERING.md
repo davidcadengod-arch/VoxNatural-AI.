@@ -1,0 +1,37 @@
+# Beta 4 · mediciones internas y aceptación
+
+## PocketTTS
+
+Usar el export español fijado en `scripts/fetch-pocket-es.sh`, Sherpa-ONNX 2.0.1 y NumPy. Ejecutar `python scripts/benchmark-pocket.py DIRECTORIO --threads 4 --steps 10` y repetir con otros hilos, pasos y tamaños de caché. Cada proceso registra la preparación, la duración y el RTF por inferencia y el máximo RSS. El seed fijo pertenece a la prueba.
+
+| Hilos | Pasos | Caché | RTF mediano | Síntesis acumulada | RSS máximo |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 10 | 50 | 1,741 | 63,12 s | 591 MiB |
+| 2 | 10 | 50 | 0,988 | 35,71 s | 589 MiB |
+| 1 | 10 | 50 | 0,647 | 23,65 s | 591 MiB |
+| 2 | 6 | 50 | 0,876 | 31,78 s | 586 MiB |
+| 2 | 14 | 50 | 0,818 | 30,83 s | 586 MiB |
+| 4 | 10 | 0 | 2,075 | 75,46 s | 607 MiB |
+
+Host Linux x86-64, tres CPU visibles, dos textos y dos rondas por fila. Con 10 pasos los audios duraron 8,8845 y 9,1210 segundos en las tres configuraciones de hilos. La comparación de pasos se ejecutó en orden fijo bajo carga variable y cambió la duración, por lo que no justifica una configuración de mayor fidelidad ni un cambio del número de pasos. El perfil original de cuatro hilos y diez pasos es el respaldo predeterminado. Los perfiles de uno y dos hilos mantienen diez pasos.
+
+El runtime abre las cinco sesiones una vez por motor, reutiliza la caché de representación de la referencia y mantiene estado autorregresivo durante cada frase. Cada marco repite el flujo según los pasos. Se evita abrir las sesiones si todos los fragmentos ya son válidos, se lee la referencia integrada directamente, se reutiliza el búfer de unión y se procesa un WAV por vez. El fragmento temporal se verifica antes de publicarlo. La identificación de capítulos admite encabezados explícitos. La diferenciación de personajes sigue reservada a experimentos de escucha.
+
+Los grafos español INT8 fijados siguen siendo la base. No se acreditó un export FP16 equivalente para esta voz ni una mejora de GPU, Vulkan o NPU con el AAR usado. La presencia de cadenas XNNPACK o QNN en el binario no prueba la ejecución de los grafos ni el rendimiento en la Samsung. Cambiar de runtime o back end requiere comparar inferencia, timbre, licencia y memoria en el mismo dispositivo.
+
+## Traducción
+
+La edición opcional usa el GGUF oficial Qwen2.5-1.5B-Instruct Q4_K_M de 1.117.320.736 bytes, con licencia Apache-2.0, y llama.cpp MIT compilado para ARM64 CPU. El archivo se importa desde almacenamiento local y se verifica por SHA-256. Ningún servicio recibe texto del usuario. La traducción se serializa con la síntesis y el motor se mantiene durante los segmentos de un documento. La app conserva el original, el resultado se identifica como borrador y la comparación permite revisar cada par de segmentos.
+
+| Candidato | Evaluación de integración |
+| --- | --- |
+| Qwen2.5-1.5B Q4_K_M | Un archivo oficial para los cuatro idiomas, 1,12 GB en disco, inferencia funcional en host. La prueba corta detectó errores semánticos con referencias horarias; necesita revisión humana y validación sostenida en la tableta. |
+| MarianMT / OPUS-MT | Hay modelos directos EN→ES, JA→ES y KO→ES con ficha Apache-2.0. Para chino se localizó ZH→EN con CC BY 4.0; un puente por inglés añade inferencia y una traducción intermedia. Queda pendiente evaluar exportes Android equivalentes, glosarios y contexto. |
+| MADLAD-400 | El candidato multilingüe de 3B merece comparación literaria. No se incorporó un export cuantizado cuya compatibilidad, memoria y calidad hayan sido verificadas en esta app. |
+| ML Kit Translation | Dispone de modelos bajo demanda y trabaja localmente tras descargarlos. Su documentación limita la recomendación a traducciones simples y advierte del puente por inglés entre idiomas distintos del inglés. Queda fuera de la compilación experimental. |
+
+## Aceptación física
+
+1. En la variante de instalación paralela importa el mismo PDF y repite con 1, 2 y 4 hilos. Registra duración WAV, tiempo de conversión total, PSS y estado térmico con `adb shell dumpsys meminfo com.voxnatural.app.preview` y `adb shell dumpsys thermalservice`. Repite tras un libro largo con temperatura ambiente y estado de carga comparables. Escucha el mismo corpus con los perfiles y conserva el tempo y el timbre antes de establecer un nuevo valor predeterminado.
+2. En modo avión inicia una conversión. Escucha desde el búfer, interrumpe la conversión y retómala. Comprueba la continuidad, persistencia de la posición y que la salida final abra en un reproductor externo.
+3. Importa el modelo verificado desde Ajustes y vuelve a modo avión. Traduce capítulos con nombres, cifras, unidades y horarios de cada idioma. Interrumpe a mitad, reanuda, revisa pares de segmentos y exporta el borrador. Mide PSS y temperatura en documentos largos. Verifica al mismo tiempo la lectura y la reproducción minimizada con la barra de tareas visible.
