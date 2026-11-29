@@ -21,7 +21,9 @@ El runtime abre las cinco sesiones una vez por motor, reutiliza la caché de rep
 
 Los grafos español INT8 fijados siguen siendo la base. No se acreditó un export FP16 equivalente para esta voz ni una mejora de GPU, Vulkan o NPU con el AAR usado. ONNX Runtime exporta el punto de entrada Android de NNAPI. Las bibliotecas ARM64 de Sherpa 2.0.1 inspeccionadas contienen el mensaje de retorno a CPU por API de compilación inferior a 27 y no enlazan a ese punto de entrada. Validar NNAPI requiere otra compilación de Sherpa y medir la asignación y el rendimiento de los grafos en la tableta. La presencia de cadenas XNNPACK o QNN tampoco prueba su ejecución.
 
-## Traducción
+## Traducción en la edición Editorial anterior
+
+La variante Integral retira este runtime y conserva los resultados existentes. Las medidas siguientes son históricas.
 
 La edición opcional usa el GGUF oficial Qwen2.5-1.5B-Instruct Q4_K_M de 1.117.320.736 bytes, con licencia Apache-2.0, y llama.cpp MIT compilado para ARM64 CPU. El archivo se importa desde almacenamiento local y se verifica por SHA-256. Ningún servicio recibe texto del usuario. La traducción se serializa con la síntesis y el motor se mantiene durante los segmentos de un documento. La app conserva el original, el resultado se identifica como borrador y la comparación permite revisar cada par de segmentos.
 

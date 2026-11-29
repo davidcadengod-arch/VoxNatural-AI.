@@ -62,9 +62,12 @@ internal fun checkpointFor(base: File, signature: String): File {
  else File(base.parentFile, "${base.name}-$signature")
 }
 
-internal fun latestNeuralParts(folder: File, id: Int): File {
+internal fun latestNeuralParts(folder: File, id: Int) = indexedNeuralParts(folder,id,"parts-index")
+internal fun completedNeuralParts(folder: File,id:Int) = indexedNeuralParts(folder,id,"completed-index")
+
+private fun indexedNeuralParts(folder:File,id:Int,index:String):File {
  val base=neuralParts(folder,id)
- val recorded=File(folder,"parts-index-$id").takeIf(File::isFile)?.readText()
+ val recorded=File(folder,"$index-$id").takeIf(File::isFile)?.readText()
  return if(recorded!=null && (recorded==base.name ||
    recorded.startsWith("${base.name}-") && recorded.substringAfterLast('-').matches(Regex("[0-9a-f]{64}"))))
   File(folder,recorded) else base

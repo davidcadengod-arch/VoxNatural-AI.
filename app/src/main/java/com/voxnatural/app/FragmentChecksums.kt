@@ -32,3 +32,15 @@ internal fun publishFragment(candidate:File,target:File,marker:File) {
   require(staged.renameTo(marker)) { "No se pudo confirmar la huella del fragmento" }
  } finally { staged.delete() }
 }
+
+internal fun reuseFragment(previous:File,previousMarker:File,target:File,marker:File):Boolean {
+ if(!reusableFragment(previous,previousMarker)) return false
+ val staged=File(target.parentFile,target.name+".reuse.tmp")
+ return try {
+  staged.delete()
+  runCatching { java.nio.file.Files.createLink(staged.toPath(),previous.toPath()) }
+   .onFailure { previous.copyTo(staged,overwrite=true) }
+  publishFragment(staged,target,marker)
+  true
+ } finally { staged.delete() }
+}

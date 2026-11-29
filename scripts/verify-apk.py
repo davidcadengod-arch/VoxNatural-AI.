@@ -57,6 +57,7 @@ def verify(path: Path, phonemizer: str) -> None:
             "assets/licenses/UNAM-G2P-APACHE-2.0.txt",
         )
     )
+    apk_bytes = path.stat().st_size
     with ZipFile(path) as apk:
         entries = {entry.filename: entry.file_size for entry in apk.infolist()}
         if any("voxtranslate" in entry or "llama.cpp" in entry for entry in entries):
@@ -82,10 +83,17 @@ def verify(path: Path, phonemizer: str) -> None:
                 data = f"assets/{engine}/espeak-ng-data/"
                 if not any(name.startswith(data) and size for name, size in entries.items()):
                     raise ValueError(f"Missing phonemizer data for {engine}")
+        model_copies = sum(size for name, size in entries.items()
+                           if name.startswith(tuple(f"assets/{engine}/" for engine in MODELS)))
+        native_copies = sum(size for name, size in entries.items() if name.startswith("lib/"))
+        projected = apk_bytes + model_copies + native_copies
+        if projected > 4_500_000_000:
+            raise ValueError(f"APK and required model/native copies exceed 4.5 GB: {projected}")
         corrupt = apk.testzip()
         if corrupt:
             raise ValueError(f"Corrupt APK entry: {corrupt}")
     print(f"{path}: integrity, ARM64, and all four offline model bundles verified")
+    print(f"apk_file_bytes={apk_bytes}; apk_and_required_copies_projection_bytes={projected}")
 
 
 if __name__ == "__main__":

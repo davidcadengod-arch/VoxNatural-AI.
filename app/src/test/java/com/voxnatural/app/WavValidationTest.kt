@@ -65,4 +65,23 @@ class WavValidationTest {
    assertTrue(reusableFragment(target,marker))
   } finally { folder.deleteRecursively() }
  }
+
+ @Test fun reuseDoesNotChangePriorAudioWhenTheNewFragmentIsReplaced() {
+  val folder=kotlin.io.path.createTempDirectory("vox-reuse-test").toFile()
+  try {
+   val staged=File(folder,"stage.wav").apply { writeBytes(wav()) }
+   val original=File(folder,"original.wav")
+   val originalMarker=File(folder,"original.done")
+   publishFragment(staged,original,originalMarker)
+   val next=File(folder,"next.wav")
+   val nextMarker=File(folder,"next.done")
+   assertTrue(reuseFragment(original,originalMarker,next,nextMarker))
+   assertEquals(fragmentDigest(original),fragmentDigest(next))
+   staged.writeBytes(wav(frames=12))
+   publishFragment(staged,next,nextMarker)
+   assertNotEquals(fragmentDigest(original),fragmentDigest(next))
+   assertTrue(reusableFragment(original,originalMarker))
+   assertTrue(reusableFragment(next,nextMarker))
+  } finally { folder.deleteRecursively() }
+ }
 }

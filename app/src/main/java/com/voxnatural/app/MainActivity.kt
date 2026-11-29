@@ -271,6 +271,8 @@ class MainActivity : Activity() {
     startForegroundService(Intent(this,ConvertService::class.java).setAction(ConvertService.RUN_QUEUE))
    }
    if(entries.isEmpty()) label(header,"Al elegir una voz puedes agregar el libro a la cola.",14)
+   actionButton(header,"Procesamiento nocturno",false,::configureNightConversion)
+
   }
   entries.forEachIndexed { index,entry ->
    val book=libraryBook(File(docs,entry.book))
@@ -310,6 +312,48 @@ class MainActivity : Activity() {
     }
    }
   }
+ }
+
+ private fun configureNightConversion() {
+  val policy=NightConversion.read(this)
+  val panel=column().apply { setPadding(dp(16),dp(8),dp(16),dp(12)) }
+  label(panel,"El modo nocturno respeta la carga, la temperatura y los límites de Android. Si el sistema cierra el servicio, la cola queda disponible al volver.",14)
+  fun hour(label:String,value:Int):NumberPicker {
+   val line=row().also(panel::addView)
+   label(line,label,16)
+   return NumberPicker(this).apply {
+    minValue=0;maxValue=23;this.value=value
+    displayedValues=Array(24) { String.format(Locale.ROOT,"%02d:00",it) }
+    line.addView(this,LinearLayout.LayoutParams(-2,dp(100)))
+   }
+  }
+  val start=hour("Desde",policy.startHour)
+  val end=hour("Hasta",policy.endHour)
+  val charging=CheckBox(this).apply {
+   text="Solo mientras carga";isChecked=policy.chargeOnly;minHeight=dp(48);setTextColor(ink())
+   buttonTintList=ColorStateList.valueOf(palette.accent)
+  }
+  panel.addView(charging)
+  label(panel,"Si desconectas la carga, el modo sin requisito de carga se detiene al bajar del 25 %.",13)
+  val builder=editorialBuilder().setTitle("Procesamiento nocturno").setView(dialogScroll(panel))
+   .setPositiveButton("Activar",null).setNegativeButton("Cerrar",null)
+  if(ConvertService.nightArmed) builder.setNeutralButton("Desactivar") { _,_ ->
+   startService(Intent(this,ConvertService::class.java).setAction(ConvertService.STOP_NIGHT))
+  }
+  val dialog=builder.create()
+  dialog.setOnShowListener {
+   styleEditorialDialog(dialog)
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+    if(start.value==end.value) { toast("Elige horas distintas");return@setOnClickListener }
+    if(queue.entries().none { !it.paused }) { toast("Añade un libro pendiente a la cola");return@setOnClickListener }
+    NightConversion(start.value,end.value,charging.isChecked).save(this)
+    preview.stop()
+    startForegroundService(Intent(this,ConvertService::class.java).setAction(ConvertService.RUN_NIGHT))
+    dialog.dismiss()
+    toast("Procesamiento nocturno activado")
+   }
+  }
+  dialog.show()
  }
 
  private fun showPage(target: Page) {
@@ -1011,7 +1055,8 @@ class MainActivity : Activity() {
    binding.label.text=listOfNotNull(job.stage.label,narrator(job.voice)?.label,
     job.percent?.let { "$it% · ${job.completed}/${job.total} fragmentos" },
     time(elapsed).takeIf { job.stage.active },
-    job.remainingSeconds?.let { "Estimado ${time(it*1000)}" },
+    job.remainingSeconds?.let { "Estimado ${time(it*1000)}" }
+     ?: "Calculando tiempo restante".takeIf { job.stage==ConversionStage.GENERATING && job.completed<job.total },
     job.detail).joinToString(" · ")
   }
  }
@@ -1775,30 +1820,10 @@ class MainActivity : Activity() {
    actionButton(block,"Uso de almacenamiento",false,::showStorage)
    label(block,"Espacio libre · ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}",14)
    actionButton(block,"Limpiar archivos temporales") {
-    preview.stop()
-    work.execute {
-     val cutoff=System.currentTimeMillis()-60*60*1000
-     var removed=0L
-     fun remove(file:File) {
-      if(file.isFile && file.lastModified()<cutoff) {
-       val size=file.length()
-       if(file.delete()) removed+=size
-      }
-     }
-     if(synthesisLock.tryLock()) {
-      try {
-       File(cacheDir,"voice-preview").listFiles()?.filter { it.name.startsWith("sample-") }?.forEach(::remove)
-       docs.listFiles()?.filter { it.isDirectory && it.name!=ConversionJobs.activeBook }?.forEach { folder ->
-        remove(File(folder,"audio.tmp"))
-        remove(File(folder,"audio.mp3.tmp"))
-       }
-      } finally { synthesisLock.unlock() }
-     }
-     refresh.post {
-      if(!isDestroyed) toast(if(removed>0) "Liberado: ${android.text.format.Formatter.formatFileSize(this,removed)}"
-       else "Sin archivos temporales antiguos disponibles para limpiar")
-     }
-    }
+    editorialBuilder().setTitle("¿Limpiar archivos temporales?")
+     .setMessage("Se revisarán la caché de muestras y los archivos de unión antiguos. Los libros y sus grabaciones se conservan.")
+     .setPositiveButton("Limpiar") { _,_ -> cleanTemporaryAudio() }
+     .setNegativeButton("Cancelar",null).show()
    }
   }
   settingsSection().also { block ->
@@ -1807,6 +1832,33 @@ class MainActivity : Activity() {
    actionButton(block,"Licencias y atribuciones",false,::showLicenses)
   }
  }
+ private fun cleanTemporaryAudio() {
+  preview.stop()
+  work.execute {
+   val cutoff=System.currentTimeMillis()-60*60*1000
+   var removed=0L
+   fun remove(file:File) {
+    if(file.isFile && file.lastModified()<cutoff) {
+     val size=file.length()
+     if(file.delete()) removed+=size
+    }
+   }
+   if(synthesisLock.tryLock()) {
+    try {
+     File(cacheDir,"voice-preview").listFiles()?.filter { it.name.startsWith("sample-") }?.forEach(::remove)
+     docs.listFiles()?.filter { it.isDirectory && it.name!=ConversionJobs.activeBook }?.forEach { folder ->
+      remove(File(folder,"audio.tmp"))
+      remove(File(folder,"audio.mp3.tmp"))
+     }
+    } finally { synthesisLock.unlock() }
+   }
+   refresh.post {
+    if(!isDestroyed) toast(if(removed>0) "Liberado: ${android.text.format.Formatter.formatFileSize(this,removed)}"
+     else "Sin archivos temporales antiguos disponibles para limpiar")
+   }
+  }
+ }
+
  private fun showStorage() {
   work.execute {
    val measured=runCatching { StorageInventory.read(this) }

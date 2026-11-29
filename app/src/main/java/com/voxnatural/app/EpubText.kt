@@ -69,7 +69,15 @@ internal object EpubText {
  private val blocks=setOf("p","div","article","section","h1","h2","h3","h4","h5","h6","li","blockquote","pre","tr","hr","dt","dd","figcaption")
  private val ignored=setOf("script","style","template","svg")
 
- fun read(file:File):PreparedDocument=ZipFile(file).use { zip ->
+ fun read(file:File):PreparedDocument=try {
+  readArchive(file)
+ } catch(error:java.util.zip.ZipException) {
+  throw IllegalArgumentException("Archivo EPUB ZIP dañado o con rutas no admitidas",error)
+ } catch(error:org.xmlpull.v1.XmlPullParserException) {
+  throw IllegalArgumentException("Estructura XML del EPUB inválida",error)
+ }
+
+ private fun readArchive(file:File):PreparedDocument=ZipFile(file).use { zip ->
   val index=linkedMapOf<String,ZipEntry>()
   var inflated=0L
   zip.entries().asSequence().forEach { entry ->

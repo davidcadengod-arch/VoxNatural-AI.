@@ -33,4 +33,10 @@ class NeuralSegmentsTest {
  fun blankDocumentIsRejected() {
   segmentNeuralText(" \r\n\r\n\u00a0")
  }
+
+ @Test fun beginningOfDialogueOnItsOwnLineRemainsDistinct() {
+  val lines=listOf("La casa estaba en silencio.","—¿Vienes mañana?","—Sí, después del almuerzo.")
+  val plan=segmentNeuralText(lines.joinToString("\n"))
+  assertEquals(lines,plan.chunks)
+ }
 }

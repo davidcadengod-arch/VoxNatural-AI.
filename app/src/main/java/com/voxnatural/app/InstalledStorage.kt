@@ -53,7 +53,7 @@ internal object StorageInventory {
   } }
   val extracted=files.listFiles().orEmpty().filter { modelDir.matches(it.name) }.sumOf(::size)
   val user=File(files,"library").listFiles().orEmpty().filter { it.isDirectory && bookIdPattern.matches(it.name) }
-  fun isAudio(file:File)=file.name.startsWith("audio") || file.name.startsWith("parts") || file.name.startsWith("completed-index")
+  fun isAudio(file:File)=file.name.startsWith("audio") || file.name.startsWith("parts") || file.name.startsWith("neural-parts") || file.name.startsWith("completed-index")
   val audio=user.sumOf { it.listFiles().orEmpty().filter(::isAudio).sumOf(::size) }
   val documents=user.sumOf { it.listFiles().orEmpty().filterNot(::isAudio).sumOf(::size) }
   val support=files.listFiles().orEmpty().filter { it.name!="library" && !modelDir.matches(it.name) }.sumOf(::size) +

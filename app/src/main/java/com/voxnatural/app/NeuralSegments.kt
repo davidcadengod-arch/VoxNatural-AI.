@@ -4,6 +4,8 @@ import java.text.BreakIterator
 import java.text.Normalizer
 import java.util.Locale
 
+private val clinicalUnit=Regex("^(?:mg|mL|g|L|kg|mcg|[µμ]g|mmHg|%)(?:\\b|\\s|$)")
+
 internal data class NeuralSegments(val chunks: List<String>, val pauses: List<Int>)
 
 internal fun segmentNeuralText(text: String): NeuralSegments {
@@ -15,7 +17,7 @@ internal fun segmentNeuralText(text: String): NeuralSegments {
   fun emit(part:String,pause:Int){
    if(part.isNotBlank()){chunks.add(part.trim());pauses.add(pause)}
   }
-  for(paragraph in normalized.split(Regex("\\n\\s*\\n"))){
+  for(paragraph in normalized.split(Regex("\\n\\s*\\n|\\n(?=[ \t]*[—«“])"))){
    val clean=paragraph.replace(Regex("\\s+")," ").trim()
    if(clean.isEmpty())continue
    breaks.setText(clean)
@@ -29,8 +31,16 @@ internal fun segmentNeuralText(text: String): NeuralSegments {
     }
     pending=(pending+" "+sentence).trim()
     while(pending.length>260){
-     val clause=pending.lastIndexOfAny(charArrayOf(';',':',','),259)
-     val space=pending.lastIndexOf(' ',259)
+     val clause=(259 downTo 121).firstOrNull { index ->
+      pending[index] in charArrayOf(';',':',',') &&
+       pending.getOrNull(index+1)?.isWhitespace()==true
+     } ?: -1
+     var space=pending.lastIndexOf(' ',259)
+     // Do not separate a short quantity from its unit when an earlier boundary exists.
+     if(space>0 && pending[space-1].isDigit() && clinicalUnit.containsMatchIn(pending.substring(space+1))) {
+      val alternative=pending.lastIndexOf(' ',space-1)
+      if(alternative>0) space=alternative
+     }
      var cut=if(clause>120)clause+1 else if(space>0)space+1 else 260
      if(Character.isHighSurrogate(pending[cut-1]))cut--
      emit(pending.substring(0,cut),if(clause>120)70 else 0)

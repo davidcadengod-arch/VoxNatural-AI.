@@ -71,6 +71,8 @@ class EditorialUiTest {
     launch()
     await { root -> text(root,"Tu estantería") }
     capture("02-grid")
+    click("Ordenar libros")
+    captureDialog("14-order","Más recientes")
     tapCoverMenu("Opciones de Atlas de los jardines nocturnos")
     click("Vista de lista")
     await { root -> description(root,"Vista de cuadrícula") }
@@ -84,8 +86,8 @@ class EditorialUiTest {
     openBook("Atlas de los jardines nocturnos")
     await { root -> text(root,"Ficha del libro") }
     capture("05-book")
-    click("Volver a Biblioteca")
     recordDraft(list[0])
+    click("Volver a Biblioteca")
     openBook("El mapa de las mareas — Borrador en español")
     await { root -> text(root,"Documento traducido") && text(root,"Leer original") }
     capture("10-preserved-library")
@@ -111,6 +113,10 @@ class EditorialUiTest {
    click("Continuar escuchando")
    await { root -> description(root,"Pausar") && text(root,"Atlas de los jardines nocturnos") }
    capture(if(mode=="portrait") "07-player" else "$mode-player")
+   if(mode=="portrait") {
+    click("Temporizador")
+    captureDialog("15-timer","15 minutos")
+   }
    click("Minimizar reproductor")
    await { root -> description(root,"Pausar audiolibro") && text(root,"Tu estantería") }
    if(mode=="portrait") {
@@ -269,6 +275,12 @@ class EditorialUiTest {
   opened?.let { activity -> instrumentation.runOnMainSync { activity.finish() } }
   opened=null
   instrumentation.waitForIdleSync()
+ }
+ private fun captureDialog(name:String,expected:String) {
+  instrumentation.uiAutomation.waitForIdle(450,4000)
+  assertTrue(instrumentation.uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(expected).isNotEmpty())
+  capture(name)
+  instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
  }
  private fun capture(name:String) {
   instrumentation.waitForIdleSync()

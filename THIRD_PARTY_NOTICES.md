@@ -63,3 +63,10 @@ Source Serif 4 and Manrope are bundled offline under SIL Open Font License 1.1. 
 | Manrope | `3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6` |
 
 [Source Serif 4 license](https://github.com/google/fonts/blob/5026800714d07231937d92eb4cceabf06e05d74e/ofl/sourceserif4/OFL.txt) · [Manrope license](https://github.com/google/fonts/blob/5026800714d07231937d92eb4cceabf06e05d74e/ofl/manrope/OFL.txt)
+
+
+## Integral experimental candidate
+
+This variant removes the llama.cpp translation implementation and the model download interface. Previously imported documents and saved translations are retained. EPUB extraction uses Android XML and Java ZIP APIs, with no new external libraries. The conversion queue, dialog styling, storage inventory and pronunciation rules use existing platform APIs.
+
+The candidate models in the [neural inventory](docs/INTEGRAL-MOTORES.md) are separate from the APK. The isolated KittenML Mini laboratory uses its published Apache-2.0 model and voice pack, ONNX Runtime and a host eSpeak NG phonemizer. Do not transplant that frontend or assume the voice model license covers the runtime's GPL obligations. The Android package's candidate release controls still depend on the existing model lineage, native-library notices, LGPL relinking materials and reference rights outlined above.
