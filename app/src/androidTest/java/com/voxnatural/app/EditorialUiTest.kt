@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -70,6 +71,7 @@ class EditorialUiTest {
     launch()
     await { root -> text(root,"Tu estantería") }
     capture("02-grid")
+    tapCoverMenu("Opciones de Atlas de los jardines nocturnos")
     click("Vista de lista")
     await { root -> description(root,"Vista de cuadrícula") }
     scrollToText("Tu estantería")
@@ -307,6 +309,26 @@ class EditorialUiTest {
    views(root).firstOrNull { it.isShown && it.isClickable &&
     (it.contentDescription==title || it is Button && it.text.toString()==title) }?.performClick()==true
   }
+ }
+ private fun tapCoverMenu(accessibilityLabel:String) {
+  val center=IntArray(2)
+  onMain { root ->
+   val target=views(root).first { it.contentDescription==accessibilityLabel && it.isShown }
+   target.getLocationOnScreen(center)
+   center[0]+=target.width/2
+   center[1]+=target.height/2
+  }
+  val time=SystemClock.uptimeMillis()
+  for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+   val touch=MotionEvent.obtain(time,SystemClock.uptimeMillis(),action,center[0].toFloat(),center[1].toFloat(),0)
+   touch.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+   try { assertTrue(instrumentation.uiAutomation.injectInputEvent(touch,true)) }
+   finally { touch.recycle() }
+  }
+  instrumentation.uiAutomation.waitForIdle(450,4000)
+  assertTrue(instrumentation.uiAutomation.rootInActiveWindow
+   .findAccessibilityNodeInfosByText("Cambiar portada").isNotEmpty())
+  instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
  }
  private fun onMain(action:(View)->Unit) {
   instrumentation.runOnMainSync { action(requireNotNull(opened).findViewById(android.R.id.content)) }

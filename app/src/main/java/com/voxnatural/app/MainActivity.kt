@@ -430,6 +430,9 @@ class MainActivity : Activity() {
     })
     label(copy,book.title,when { width<82 -> 10; width<120 -> 13; width<175 -> 17; else -> 23 }).apply {
      typeface=type.serif; gravity=Gravity.CENTER;maxLines=4;ellipsize=TextUtils.TruncateAt.END
+     textLocale=Locale("es")
+     breakStrategy=android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
+     hyphenationFrequency=android.text.Layout.HYPHENATION_FREQUENCY_NORMAL
      setTextColor(ivory);setPadding(0,0,0,0)
     }
     if(width>=105 && book.author!="Autor desconocido") label(copy,book.author,if(width<175) 8 else 10).apply {
@@ -704,7 +707,7 @@ class MainActivity : Activity() {
    val visual=FrameLayout(this)
    card.addView(visual,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(9) })
    visual.addView(art,FrameLayout.LayoutParams(dp(artWidth),dp((artWidth*1.42).toInt()),Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-   val menu=LinearLayout(this)
+   val menu=LinearLayout(this).apply { elevation=dp(7).toFloat() }
    visual.addView(menu,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END))
    iconButton(menu,EditorialIcon.MORE,"Opciones de ${book.title}") { bookMenu(book) }.apply {
     background=android.graphics.drawable.InsetDrawable(editorialRipple(0xdd12271f.toInt(),90f,ivory),dp(8))
@@ -716,7 +719,7 @@ class MainActivity : Activity() {
   val job=jobs.read(book.id)
   val playable=book.recordings.firstOrNull()?.let(::preferredFile)
   label(info,book.title,if(grid) 21 else 22).apply {
-   maxLines=2;ellipsize=TextUtils.TruncateAt.END
+   maxLines=if(grid) 3 else 2;ellipsize=TextUtils.TruncateAt.END
   }
   label(info,book.author,13).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END }
   val state=when {
