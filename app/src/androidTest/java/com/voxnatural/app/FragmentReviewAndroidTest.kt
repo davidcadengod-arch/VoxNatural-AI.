@@ -15,7 +15,7 @@ class FragmentReviewAndroidTest {
   val context=instrumentation.targetContext
   val book=File(context.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }
   File(book,"name").writeText("Prueba de reemplazo.txt")
-  File(book,"text").writeText("La tarde se apagó lentamente. Ana cerró el cuaderno.")
+  File(book,"text").writeText("La tarde se apagó lentamente.\n\nAna cerró el cuaderno.")
   val jobs=ConversionJobs(context)
   val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
@@ -23,6 +23,7 @@ class FragmentReviewAndroidTest {
    instrumentation.runOnMainSync {
     activity.startForegroundService(Intent(context,ConvertService::class.java).putExtra("id",book.name)
      .putExtra("sid",100).putExtra("fragment",fragment).putExtra("acceptFragment",approve)
+     .putExtra("conversionMode",ConversionMode.CONTINUOUS.name)
      .putExtra("retakeCadence",RetakeCadence.GENTLE.name))
    }
    val deadline=SystemClock.elapsedRealtime()+120_000
@@ -41,8 +42,17 @@ class FragmentReviewAndroidTest {
    val mp3=File(book,"audio-100.mp3")
    val oldWav=fragmentDigest(wav)
    val oldMp3=fragmentDigest(mp3)
-   convert(0,false,ConversionStage.REVIEW)
    val directory=completedNeuralParts(book,100)
+   assertTrue(File(directory,ADAPTIVE_PAUSE_MARKER).isFile)
+   fun assertTimelineMatchesExport() {
+    val stream=requireNotNull(ProgressiveAudio.open(book,100))
+    stream.refresh()
+    assertEquals(2,stream.available)
+    val duration=requireNotNull(neuralWavDuration(wav))
+    assertEquals(duration.toDouble(),stream.positionInMergedAudio(stream.duration).toDouble(),2.0)
+   }
+   assertTimelineMatchesExport()
+   convert(0,false,ConversionStage.REVIEW)
    val review=FragmentReview.at(directory,0)
    assertTrue(review.verify())
    assertEquals(oldWav,fragmentDigest(wav))
@@ -59,6 +69,7 @@ class FragmentReviewAndroidTest {
    assertFalse(review.candidate.exists())
    assertTrue(validNeuralWav(wav))
    assertTrue(mp3.length()>1024)
+   assertTimelineMatchesExport()
   } finally {
    instrumentation.runOnMainSync(activity::finish)
    if(ConversionJobs.activeBook!=book.name) book.deleteRecursively()

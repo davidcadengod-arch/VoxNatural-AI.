@@ -55,3 +55,13 @@ internal fun remapFragmentPosition(position:Int,start:Int,oldLength:Int,newLengt
   (position.toLong()-oldLength+newLength).coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()
  else -> (start.toLong()+(position-start).toLong()*newLength/oldLength).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
+
+internal fun remapRetakePosition(position:Int,start:Int,oldLength:Int,newLength:Int,
+ oldBefore:Int,newBefore:Int,oldAfter:Int,newAfter:Int):Int {
+ val beforeStart=start-oldBefore
+ val afterLeadingPause=remapFragmentPosition(position,beforeStart,oldBefore,newBefore)
+ val fragmentStart=(beforeStart.toLong()+newBefore).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+ val afterFragment=remapFragmentPosition(afterLeadingPause,fragmentStart,oldLength,newLength)
+ val end=(fragmentStart.toLong()+newLength).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+ return remapFragmentPosition(afterFragment,end,oldAfter,newAfter)
+}

@@ -297,6 +297,9 @@ class ConvertService:Service(){
    File(parts,"chunks.json").writeText(org.json.JSONArray(chunks).toString())
    writePlan(parts,fragments,job.copy(pocketMode=mode))
    File(parts,"chapters.json").writeText(org.json.JSONObject(chapters.mapKeys { it.key.toString() }).toString())
+   val adaptiveMarker=File(parts,ADAPTIVE_PAUSE_MARKER)
+   if(!File(parts,"progressive-pauses").isFile && job.mode!=ConversionMode.COMPATIBLE &&
+      profile!=NarrationProfile.MEDICAL && profile!=NarrationProfile.ACADEMIC) atomicText(adaptiveMarker,"1")
    val pauseFile=File(parts,"progressive-pauses.tmp")
    pauseFile.writeText(narrationPauses.joinToString("\n"))
    require(pauseFile.renameTo(File(parts,"progressive-pauses")))
@@ -331,7 +334,8 @@ class ConvertService:Service(){
    } finally { engine?.close() }
    checkActive()
    report(ConversionStage.JOINING)
-   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),narrationPauses)
+   val generated=chunks.indices.map { File(parts,"$it.wav") }
+   merge(generated,File(folder,"audio-"+sid+".wav"),effectivePauses(generated,narrationPauses,adaptiveMarker.isFile))
    File(folder,"completed-index-$sid").writeText(parts.name)
    finishAudio(folder,sid)
  }
@@ -379,21 +383,30 @@ class ConvertService:Service(){
   require(pauses.size==total && pauses.all { it in 0..10_000 }) { "Las pausas originales no están disponibles" }
   val oldLength=requireNotNull(neuralWavDuration(review.original))
   val newLength=requireNotNull(neuralWavDuration(review.candidate))
-  var prefix=0L
-  val source=(0 until total).map { index ->
+  val original=(0 until total).map { index ->
    checkActive()
    val file=File(parts,"$index.wav")
    require(reusableFragment(file,File(parts,"$index.done"))) { "Hay fragmentos incompletos en la grabación" }
-   if(index<review.index) prefix+=requireNotNull(neuralWavDuration(file))+pauses[index].toLong()
-   if(index==review.index) review.candidate else file
+   file
   }
+  val source=original.mapIndexed { index,file -> if(index==review.index) review.candidate else file }
+  val adaptive=File(parts,ADAPTIVE_PAUSE_MARKER).isFile
+  val previousPauses=effectivePauses(original,pauses,adaptive)
+  val updatedPauses=effectivePauses(source,pauses,adaptive)
+  val streamStart=original.take(review.index).sumOf { requireNotNull(neuralWavDuration(it)).toLong() }
+  val prefix=streamStart+previousPauses.take(review.index).sumOf(Int::toLong)
   require(prefix<=Int.MAX_VALUE)
+  val preceding=review.index-1
+  val oldBefore=previousPauses.getOrElse(preceding) { 0 }
+  val newBefore=updatedPauses.getOrElse(preceding) { 0 }
+  val oldAfter=if(review.index<original.lastIndex) previousPauses[review.index] else 0
+  val newAfter=if(review.index<original.lastIndex) updatedPauses[review.index] else 0
   val staged=RecordingReplacement.stage(folder)
   try {
    val updatedWav=File(staged,"new.wav")
    val updatedMp3=File(staged,"new.mp3")
    report(ConversionStage.JOINING)
-   merge(source,updatedWav,pauses)
+   merge(source,updatedWav,updatedPauses)
    report(ConversionStage.ENCODING)
    Mp3Encoder.encode(updatedWav,updatedMp3)
    val newPart=File(staged,"new-part.wav")
@@ -406,7 +419,7 @@ class ConvertService:Service(){
    ))
    val preferences=getSharedPreferences(PLAYBACK_PREFS,MODE_PRIVATE)
    val editor=preferences.edit()
-   fun adjusted(position:Int)=remapFragmentPosition(position,prefix.toInt(),oldLength,newLength)
+   fun adjusted(position:Int)=remapRetakePosition(position,prefix.toInt(),oldLength,newLength,oldBefore,newBefore,oldAfter,newAfter)
    for(file in listOf(wav,mp3)) {
     val position=PlaybackService.positionKey(file)
     if(preferences.contains(position)) editor.putInt(position,adjusted(preferences.getInt(position,0)))
@@ -419,8 +432,7 @@ class ConvertService:Service(){
    if(preferences.contains("$progressive:merged")) editor.putInt("$progressive:merged",
     adjusted(preferences.getInt("$progressive:merged",0)))
    if(preferences.contains(progressive)) {
-    val streamStart=(prefix-pauses.take(review.index).sumOf(Int::toLong)).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
-    editor.putInt(progressive,remapFragmentPosition(preferences.getInt(progressive,0),streamStart,oldLength,newLength))
+    editor.putInt(progressive,remapFragmentPosition(preferences.getInt(progressive,0),streamStart.toInt(),oldLength,newLength))
    }
    editor.apply()
   } finally { RecordingReplacement.cleanUnpublished(staged) }

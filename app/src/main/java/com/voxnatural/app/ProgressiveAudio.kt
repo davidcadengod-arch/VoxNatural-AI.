@@ -9,6 +9,7 @@ internal class ProgressiveAudio(val directory:File, val voice:Int, val total:Int
   runCatching { File(directory,"progressive-pauses").readLines().map { it.toIntOrNull() ?: 0 } }
    .getOrDefault(emptyList())
  }
+ private val adaptive by lazy { File(directory,ADAPTIVE_PAUSE_MARKER).isFile }
  val duration:Int get()=fragments.lastOrNull()?.let { it.start+it.length } ?: 0
  val available:Int get()=fragments.size
 
@@ -19,8 +20,9 @@ internal class ProgressiveAudio(val directory:File, val voice:Int, val total:Int
    if(!File(directory,"$n.done").isFile) return
    val length=neuralWavDuration(file) ?: return
    if(length > Int.MAX_VALUE-duration) return
-   val precedingPauseMs=if(n==0) 0L else
-    fragments.last().precedingPauseMs + pauses.getOrElse(n-1) { 0 }.coerceIn(0,10000)
+   val precedingPauseMs=if(n==0) 0L else fragments.last().let { previous ->
+    previous.precedingPauseMs+joinPauseMs(pauses.getOrElse(n-1) { 0 }.coerceIn(0,10000),previous.file,file,adaptive)
+   }
    fragments.add(Fragment(file,duration,length,precedingPauseMs))
   }
  }
