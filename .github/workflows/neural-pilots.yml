@@ -3,6 +3,7 @@ on:
   push:
     branches: [codex/beta3-audit-qa]
     paths:
+      - '.github/workflows/neural-pilots.yml'
       - 'scripts/neural-pilot.py'
   workflow_dispatch:
     inputs:
@@ -74,7 +75,7 @@ jobs:
                   checkout OpenBMB/VoxCPM 300e4260b509066151d623dc9c0aa922cf82232b
                   pip install "$RUNNER_TEMP/source"
                   ;;
-                kitten-*) pip install kittenml==0.9.8 ;;
+                kitten-*) pip install kittenml==0.9.8 transformers==4.57.1 ;;
               esac
               ;;
           esac

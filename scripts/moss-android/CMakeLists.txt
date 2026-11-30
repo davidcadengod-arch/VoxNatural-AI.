@@ -10,4 +10,4 @@ add_subdirectory(sentencepiece EXCLUDE_FROM_ALL)
 
 add_library(vox_moss_tokenizer SHARED tokenizer.cpp)
 target_include_directories(vox_moss_tokenizer PRIVATE sentencepiece/src)
-target_link_libraries(vox_moss_tokenizer PRIVATE sentencepiece-static)
+target_link_libraries(vox_moss_tokenizer PRIVATE sentencepiece-static log)
