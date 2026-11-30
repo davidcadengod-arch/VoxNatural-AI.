@@ -59,13 +59,16 @@ jobs:
           python - "$output" <<'PY'
           import hashlib
           import sys
-          import wave
           from pathlib import Path
 
+          import numpy as np
+          import soundfile as sf
+
           root = Path(sys.argv[1])
-          with wave.open(str(root / 'F6R.wav'), 'rb') as wav:
-              assert wav.getnframes() > wav.getframerate()
-              print('audio_seconds', wav.getnframes() / wav.getframerate())
+          samples, rate = sf.read(root / 'F6R.wav', dtype='float32')
+          assert rate > 0 and samples.shape[0] > rate
+          assert np.isfinite(samples).all() and float(np.std(samples)) > 0.003
+          print('audio_seconds', samples.shape[0] / rate)
           with (root / 'F6R.wav').open('rb') as audio:
               (root / 'WAV.sha256').write_text(hashlib.file_digest(audio, 'sha256').hexdigest() + '  F6R.wav\n')
           PY
