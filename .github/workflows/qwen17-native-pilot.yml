@@ -11,6 +11,7 @@ env:
   MODEL_REVISION: b7ee2e8c7459c3bea99da23e3d178125a7d1713c
 jobs:
   linux-arm64:
+    if: ${{ !contains(github.event.head_commit.message, '[android-build]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     steps:
@@ -95,7 +96,9 @@ jobs:
           git -C "$source_dir" fetch --depth 1 https://github.com/Danmoreng/qwen3-tts.cpp.git "$SOURCE_REVISION"
           git -C "$source_dir" checkout --detach FETCH_HEAD
           git -C "$source_dir" submodule update --init --recursive
-          sdkmanager 'ndk;27.2.12479018'
+          sdkmanager_path="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
+          test -x "$sdkmanager_path"
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'ndk;27.2.12479018'
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
           mkdir -p qa-qwen17-android
           cmake -S "$source_dir" -B "$source_dir/android" -G Ninja \
