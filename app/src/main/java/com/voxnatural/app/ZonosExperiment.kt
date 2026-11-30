@@ -5,7 +5,7 @@ import android.os.Build
 import java.io.File
 
 internal const val ZONOS_LAB_ID = 400
-internal const val ZONOS_LAB_DIRECTORY = "zonos-lab-v1"
+internal const val ZONOS_LAB_DIRECTORY = "zonos-lab-v2"
 
 internal interface NeuralSynthesis : AutoCloseable {
  fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
@@ -20,7 +20,8 @@ internal object ZonosExperiment {
  private data class Asset(val name:String,val bytes:Long,val sha256:String)
  private val backbone=Asset("backbone-ptq.gguf",663_150_624,"66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec")
  private val decoder=Asset("zac-keep2.gguf",452_325_440,"834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd")
- private val assets=listOf(backbone,decoder)
+ private val steering=Asset("steer.gguf",204_960,"6e8e3f86e89a09801ce083b9286f43263ec696acfaff72e25aca537aa9efa90c")
+ private val assets=listOf(backbone,decoder,steering)
  private var verified:List<Pair<String,Long>>?=null
 
  private fun folder(context:Context)=File(context.filesDir.canonicalFile,ZONOS_LAB_DIRECTORY)
@@ -43,14 +44,14 @@ internal object ZonosExperiment {
    }
    verified=revision
   }
-  return ZonosVoice(ZonosJni.load(files[0].path.toByteArray(),files[1].path.toByteArray(),2))
+  return ZonosVoice(ZonosJni.load(files[0].path.toByteArray(),files[1].path.toByteArray(),files[2].path.toByteArray(),2))
  }
 
  private class ZonosVoice(private val session:Long):NeuralSynthesis {
   override fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
    speaker:Int,cue:DeliveryCue,retake:RetakeCadence) {
    require(speaker==ZONOS_LAB_ID && retake==RetakeCadence.ORIGINAL) { "ZONOS piloto usa una sola voz y su ritmo nativo" }
-   ZonosJni.synthesize(session,text.toByteArray(),out.absolutePath.toByteArray())
+   ZonosJni.synthesize(session,text.toByteArray(),out.absolutePath.toByteArray(),cue==DeliveryCue.GRIEF)
    check(validNeuralWav(out)) { "ZONOS no generó un archivo WAV válido" }
   }
 
@@ -60,7 +61,7 @@ internal object ZonosExperiment {
 
 internal object ZonosJni {
  init { System.loadLibrary("zonos_pilot") }
- external fun load(backbone:ByteArray,decoder:ByteArray,threads:Int):Long
- external fun synthesize(session:Long,text:ByteArray,out:ByteArray):LongArray
+ external fun load(backbone:ByteArray,decoder:ByteArray,steering:ByteArray,threads:Int):Long
+ external fun synthesize(session:Long,text:ByteArray,out:ByteArray,grief:Boolean):LongArray
  external fun close(session:Long)
 }

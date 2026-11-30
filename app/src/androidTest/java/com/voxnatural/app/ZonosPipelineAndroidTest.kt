@@ -22,7 +22,7 @@ class ZonosPipelineAndroidTest {
   assertEquals(1,Settings.Global.getInt(app.contentResolver,Settings.Global.AIRPLANE_MODE_ON))
   val book=File(app.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }
   File(book,"name").writeText("Validación de narración.txt")
-  File(book,"text").writeText("El tren se detuvo antes de llegar al pueblo.")
+  File(book,"text").writeText("«Te veré mañana», dijo Ana entre lágrimas.")
   val jobs=ConversionJobs(app)
   val activity=instrumentation.startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   try {
@@ -30,7 +30,7 @@ class ZonosPipelineAndroidTest {
     activity.startForegroundService(Intent(app,ConvertService::class.java).putExtra("id",book.name)
      .putExtra("sid",ZONOS_LAB_ID).putExtra("conversionMode",ConversionMode.CONTINUOUS.name))
    }
-   val until=SystemClock.elapsedRealtime()+300_000
+   val until=SystemClock.elapsedRealtime()+420_000
    while(SystemClock.elapsedRealtime()<until &&
      (jobs.read(book.name)?.stage!=ConversionStage.DONE || ConversionJobs.activeBook==book.name)) {
     val job=jobs.read(book.name)
@@ -51,6 +51,7 @@ class ZonosPipelineAndroidTest {
     } finally { player.release() }
    }
    val parts=completedNeuralParts(book,ZONOS_LAB_ID)
+   assertEquals(DeliveryCue.GRIEF,readPlan(parts,ZONOS_LAB_ID)?.fragments?.first()?.cue)
    assertTrue(reusableFragment(File(parts,"0.wav"),File(parts,"0.done")))
    val output=File(app.filesDir,"qa-zonos-pipeline").apply { mkdirs() }
    val evidence=listOf(wav,mp3).map { it.copyTo(File(output,it.name),overwrite=true) }

@@ -8,6 +8,7 @@
 #include "wav.h"
 #include "zac.h"
 #include "zonos3.h"
+#include "zonos3-steer.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -15,6 +16,7 @@ using Clock = std::chrono::steady_clock;
 struct Session {
     zonos3_model backbone;
     zac_model decoder;
+    zonos3_steer_bundle steering;
     ~Session() {
         zac_free(decoder);
         zonos3_model_free(backbone);
@@ -34,10 +36,8 @@ std::string bytes(JNIEnv *env, jbyteArray input) {
 void fail(JNIEnv *env, const char *message) {
     env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message);
 }
-}
 
-extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_load(
-        JNIEnv *env, jclass, jbyteArray backbone, jbyteArray decoder, jint threads) {
+jlong load_session(JNIEnv *env, jbyteArray backbone, jbyteArray decoder, jbyteArray steering, jint threads) {
     auto session = std::make_unique<Session>();
     if (!zonos3_model_load(session->backbone, bytes(env, backbone).c_str(), false) ||
         !zac_load(session->decoder, bytes(env, decoder).c_str(), false)) {
@@ -46,15 +46,20 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_load
     }
     ggml_backend_cpu_set_n_threads(session->backbone.backend, threads);
     ggml_backend_cpu_set_n_threads(session->decoder.backend, threads);
+    std::string error;
+    if (steering != nullptr && !zonos3_steer_load(session->steering, bytes(env, steering).c_str(), session->backbone, error)) {
+        fail(env, error.c_str());
+        return 0;
+    }
     return reinterpret_cast<jlong>(session.release());
 }
 
-extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_synthesize(
-        JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray output) {
+jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArray output, bool grief) {
     auto &session = *reinterpret_cast<Session *>(handle);
     const auto start = Clock::now();
+    const auto text = bytes(env, input);
     zonos3_prompt prompt;
-    if (!zonos3_build_prompt(session.backbone, bytes(env, input), {}, prompt)) {
+    if (!zonos3_build_prompt(session.backbone, text, {}, prompt)) {
         fail(env, "The ZONOS text prompt could not be constructed");
         return nullptr;
     }
@@ -64,11 +69,18 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot
     std::vector<int32_t> generated;
     int eos_frame = -1;
     jlong first = -1;
+    zonos3_steering steering;
+    std::string error;
+    if (grief && !zonos3_steer_resolve(session.steering, {{"emotions.sad", 2.0}}, {},
+            text.size(), 1.0, nullptr, steering, error)) {
+        fail(env, error.c_str());
+        return nullptr;
+    }
     const int frames = zonos3_generate(session.backbone, prompt, max_frames, sampling, 1.f, generated,
             eos_frame, true, nullptr, [&](int, const int32_t *, int) {
                 if (first < 0) first = elapsed(start);
                 return true;
-            });
+            }, grief ? &steering : nullptr);
     const jlong generation = elapsed(start);
     if (frames <= 0 || frames >= max_frames || first < 0 || eos_frame < 0) {
         fail(env, "ZONOS stopped without a complete utterance within the laboratory limit");
@@ -101,19 +113,30 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot
     if (result != nullptr) env->SetLongArrayRegion(result, 0, 5, values);
     return result;
 }
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_load(
+        JNIEnv *env, jclass, jbyteArray backbone, jbyteArray decoder, jint threads) {
+    return load_session(env, backbone, decoder, nullptr, threads);
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_synthesize(
+        JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray output) {
+    return generate_sample(env, handle, input, output, false);
+}
 
 extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_close(JNIEnv *, jclass, jlong handle) {
     delete reinterpret_cast<Session *>(handle);
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_app_ZonosJni_load(
-        JNIEnv *env, jobject, jbyteArray backbone, jbyteArray decoder, jint threads) {
-    return Java_com_voxnatural_lab_zonos_ZonosPilot_load(env, nullptr, backbone, decoder, threads);
+        JNIEnv *env, jobject, jbyteArray backbone, jbyteArray decoder, jbyteArray steering, jint threads) {
+    return load_session(env, backbone, decoder, steering, threads);
 }
 
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_app_ZonosJni_synthesize(
-        JNIEnv *env, jobject, jlong handle, jbyteArray input, jbyteArray output) {
-    return Java_com_voxnatural_lab_zonos_ZonosPilot_synthesize(env, nullptr, handle, input, output);
+        JNIEnv *env, jobject, jlong handle, jbyteArray input, jbyteArray output, jboolean grief) {
+    return generate_sample(env, handle, input, output, grief);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_app_ZonosJni_close(JNIEnv *env, jobject, jlong handle) {

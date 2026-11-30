@@ -8,6 +8,7 @@ on:
       - 'app/src/zonos-lab/**'
       - 'app/src/main/java/com/voxnatural/app/ZonosExperiment.kt'
       - 'app/src/androidTest/java/com/voxnatural/app/ZonosPipelineAndroidTest.kt'
+      - 'scripts/fetch-unam-runtime-assets.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +16,7 @@ jobs:
   zonos-android:
     name: Compile and exercise ZONOS3 on Android ARM64
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -80,7 +81,7 @@ jobs:
           cp "$RUNNER_TEMP/zonos/servers/ggml/android/libzonos_pilot.so" "$libraries/"
           gradle --project-dir "$demo" --no-daemon :assembleDebug 2>&1 | tee qa-arm64/gradle.log
           pip install numpy
-          python -B scripts/neural-pilot.py zonos-keep2 "$RUNNER_TEMP/zonos-models" \
+          python -B scripts/neural-pilot.py zonos-grief "$RUNNER_TEMP/zonos-models" \
             --source "$RUNNER_TEMP/zonos" --output qa-arm64 --fetch
           printf '%s\n' 'El tren se detuvo antes de llegar al pueblo.' \
             'Informe simulado. No se registró fiebre. La muestra contenía cero coma cinco mililitros.' \
@@ -143,18 +144,25 @@ jobs:
           set -euo pipefail
           package=com.voxnatural.app.zonoslab
           libraries=app/src/zonos-lab/jniLibs/arm64-v8a
-          mkdir -p "$libraries" app/libs qa-arm64/voxnatural
+          mkdir -p "$libraries" qa-arm64/voxnatural
           cp "$RUNNER_TEMP/zonos/servers/ggml/android/libzonos_pilot.so" "$libraries/"
-          curl -fL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-2.0.1.aar -o app/libs/sherpa.aar
-          echo 'a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7  app/libs/sherpa.aar' | sha256sum -c -
+          bash scripts/fetch-unam-runtime-assets.sh
+          bash scripts/fetch-pocket-es.sh app/src/main/assets/pocket
+          cp THIRD_PARTY_NOTICES.md POCKET-NOTICE.md SUPERTONIC-NOTICE.md app/src/main/assets/licenses/
           bash scripts/build-mp3.sh
           gradle -PvoxPhonemizer=unam -PvoxZonosLab=true :app:assembleDebug :app:assembleDebugAndroidTest \
             --no-daemon 2>&1 | tee qa-arm64/voxnatural/build.log
+          python scripts/verify-apk.py app/build/outputs/apk/debug/*.apk --phonemizer unam
+          # This package and its files were created by this job on a fresh emulator.
+          adb uninstall com.voxnatural.lab.zonos
           adb install --abi arm64-v8a -g app/build/outputs/apk/debug/*.apk
           adb install -g app/build/outputs/apk/androidTest/debug/*.apk
-          adb shell run-as "$package" mkdir -p files/zonos-lab-v1
-          tar -C "$RUNNER_TEMP/zonos-models/gguf" -cf - backbone-ptq.gguf zac-keep2.gguf | \
-            adb shell -T run-as "$package" tar -xf - -C files/zonos-lab-v1
+          adb shell run-as "$package" mkdir -p files/zonos-lab-v2
+          tar -C "$RUNNER_TEMP/zonos-models/gguf" -cf - backbone-ptq.gguf zac-keep2.gguf steer.gguf | \
+            adb shell -T run-as "$package" tar -xf - -C files/zonos-lab-v2
+          adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-arm64/voxnatural/baseline-tests.txt
+          grep -E '^OK \(12 tests\)' qa-arm64/voxnatural/baseline-tests.txt
           adb shell am instrument -w -e class com.voxnatural.app.ZonosPipelineAndroidTest \
             "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-arm64/voxnatural/test.txt
           grep -E '^OK \(1 test\)' qa-arm64/voxnatural/test.txt
