@@ -10,7 +10,7 @@ on:
       cases:
         description: JSON list of cases to evaluate
         type: string
-        default: '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full"]'
+        default: '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full", "zonos-joy", "zonos-grief"]'
 permissions:
   contents: read
 jobs:
@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Use [kitten-pilot] in the commit message for a targeted repeat of both weight formats.
-        model: ${{ fromJSON(inputs.cases || (contains(github.event.head_commit.message, '[kitten-pilot]') && '["kitten-packed", "kitten-full"]') || '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full"]') }}
+        # A tagged commit can repeat a subset without running unrelated CPU pilots.
+        model: ${{ fromJSON(inputs.cases || (contains(github.event.head_commit.message, '[kitten-pilot]') && '["kitten-packed", "kitten-full"]') || (contains(github.event.head_commit.message, '[zonos-pilot]') && '["zonos-keep2", "zonos-joy", "zonos-grief"]') || '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full", "zonos-joy", "zonos-grief"]') }}
     name: CPU ${{ matrix.model }}
     runs-on: ubuntu-latest
     timeout-minutes: 35

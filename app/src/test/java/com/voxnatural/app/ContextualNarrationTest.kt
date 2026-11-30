@@ -37,4 +37,15 @@ class ContextualNarrationTest {
   assertFalse(compatibleSpeaker(28,200))
   assertFalse(compatibleSpeaker(300,29))
  }
+
+ @Test fun distinguishesDashTurnsOnOneLineAndReadsAnExplicitQuotedCue() {
+  val text="—¿Te acuerdas? —preguntó Mateo. —Sí —dijo Alma—. ¿Todavía se ve? —¡Claro!"
+  val turns=detectDialogues(text)
+  assertEquals(listOf("Mateo","Alma",null),turns.map { it.name })
+  assertEquals(listOf("—¿Te acuerdas?","—Sí","—¡Claro!"),turns.map { text.substring(it.start,it.end) })
+  val plan=planContextualNarration(text,emptyList(),{ it },ConversionMode.CAST,NarrationProfile.LITERARY,28,
+   mapOf("mateo" to 29,"alma" to 53))
+  assertEquals(text,plan.document.chunks.joinToString(" "))
+  assertEquals(DeliveryCue.GRIEF,detectDialogues("«Regresaré», dijo Alma entre lágrimas.").single().cue)
+ }
 }

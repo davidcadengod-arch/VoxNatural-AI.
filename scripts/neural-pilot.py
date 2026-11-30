@@ -25,7 +25,9 @@ SPEC.loader.exec_module(COMMON)
 REPOS = {m["repository"]: m for m in json.loads((ROOT / "docs/neural-inventory-2026-11.json").read_text())["models"]}
 QWEN = {"qwen06": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "qwen17": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"}
 CODES = {"qwen06": "A7F", "qwen17": "C6T", "moss": "N5J", "chatterbox": "V3B", "voxcpm": "R7Q",
-         "chatterbox-latam": "E2S", "kitten-packed": "H8L", "kitten-full": "M2N", "zonos-keep2": "S9K", "zonos-full": "D4G"}
+         "chatterbox-latam": "E2S", "kitten-packed": "H8L", "kitten-full": "M2N", "zonos-keep2": "S9K",
+         "zonos-full": "D4G", "zonos-joy": "U5L", "zonos-grief": "L9E"}
+ZONOS_CONTROLS = {"zonos-joy": "emotions.happy=2", "zonos-grief": "emotions.sad=2"}
 
 
 def download(repo, entry, target):
@@ -104,8 +106,11 @@ def fetch(case, models):
         refs.mkdir(parents=True, exist_ok=True)
         (refs / "main").write_text(revision)
     elif case.startswith("zonos-"):
-        codec = "gguf/zac-keep2.gguf" if case.endswith("-keep2") else "gguf/zac.gguf"
-        add("Zyphra/ZONOS3-Mini", choose=lambda n: n in {"gguf/backbone-ptq.gguf", codec},
+        codec = "gguf/zac.gguf" if case == "zonos-full" else "gguf/zac-keep2.gguf"
+        files = {"gguf/backbone-ptq.gguf", codec}
+        if case in ZONOS_CONTROLS:
+            files.add("gguf/steer.gguf")
+        add("Zyphra/ZONOS3-Mini", choose=files.__contains__,
             remap={codec: "gguf/zac-keep2.gguf"})
     return records
 
@@ -129,9 +134,11 @@ def setup(case, models, source, threads):
 
         def synthesize(text):
             target = models / "sample.wav"
+            control = ["--control", ZONOS_CONTROLS[case]] if case in ZONOS_CONTROLS else []
+            target.unlink(missing_ok=True)
             subprocess.run([str(source / "servers/ggml/build/zonos3-cli"),
                             str(models / "gguf/backbone-ptq.gguf"), "--tts", text,
-                            str(target), "--seed", "724"], check=True)
+                            str(target), "--seed", "724", *control], check=True)
             return read(target, dtype="float32")
 
         return synthesize

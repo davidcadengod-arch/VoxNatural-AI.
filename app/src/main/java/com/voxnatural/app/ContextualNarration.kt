@@ -29,6 +29,7 @@ private val ambiguousNames=setOf("nota","dosis","medicación","tratamiento","dia
  "paciente","médico","médica","terapia","indicación","resultado","control","laboratorio","evaluación","ficha","plan")
 private val explicitQuote=Regex("«[^«»\\n]+»|“[^“”\\n]+”")
 private val dashAttribution=Regex("\\s+[—–]\\s*(?=(?:(?:$NAME) +)?(?:$VERB)(?: +|$))")
+private val inlineTurn=Regex("(?<=[.!?…])\\s+—(?=\\S)(?!(?:(?:$NAME) +)?(?:$VERB)(?: +|$))")
 private val explicitFeeling=Regex("^\\s*(?:,\\s*)?(?:en voz baja|con miedo|con temor|con tristeza|entre lágrimas)(?=[\\s,.!?;—]|$)",
  RegexOption.IGNORE_CASE)
 
@@ -48,6 +49,10 @@ private fun cue(verb:String?,speech:String,after:String=""):DeliveryCue {
 private fun acceptName(value:String?):String? =
  value?.takeIf { speakerKey(it) !in ambiguousNames }
 
+private fun trailingFeeling(text:String,attribution:MatchResult?):String = attribution?.let {
+ explicitFeeling.find(text.substring(it.range.last+1))?.value?.trim(' ',',')
+}.orEmpty()
+
 internal fun detectDialogues(text:String,script:Boolean=true):List<DialogueAttribution> {
  val findings=mutableListOf<DialogueAttribution>()
  val scripts=mutableListOf<DialogueAttribution>()
@@ -57,22 +62,29 @@ internal fun detectDialogues(text:String,script:Boolean=true):List<DialogueAttri
   if(line.length<=4096) {
    val first=line.indexOfFirst { !it.isWhitespace() }
    if(first>=0 && line[first]=='—') {
-    val divider=dashAttribution.find(line,first+1)
-    val matched=divider?.let { tail.find(line.substring(it.range.first)) }
-    val end=if(matched!=null) requireNotNull(divider).range.first else line.length
-    val name=acceptName(matched?.groups?.get(2)?.value ?: matched?.groups?.get(3)?.value)
-    val verb=matched?.groups?.get(1)?.value ?: matched?.groups?.get(4)?.value
-    val feeling=matched?.let { explicitFeeling.find(line.substring(end+it.range.last+1))?.value?.trim(' ',',') }.orEmpty()
-    findings.add(DialogueAttribution(offset+first,offset+end,name,cue(verb,line.substring(first,end),feeling)))
+    val turns=listOf(first)+inlineTurn.findAll(line,first+1).map { it.range.last }.toList()+line.length
+    turns.zipWithNext().forEach { (start,limit) ->
+     val turn=line.substring(start,limit)
+     val divider=dashAttribution.find(turn,1)
+     val suffix=divider?.let { turn.substring(it.range.first) }.orEmpty()
+     val matched=tail.find(suffix)
+     val end=if(matched!=null) requireNotNull(divider).range.first else turn.trimEnd().length
+     val name=acceptName(matched?.groups?.get(2)?.value ?: matched?.groups?.get(3)?.value)
+     val verb=matched?.groups?.get(1)?.value ?: matched?.groups?.get(4)?.value
+     findings.add(DialogueAttribution(offset+start,offset+start+end,name,
+      cue(verb,turn.substring(0,end),trailingFeeling(suffix,matched))))
+    }
    } else {
     explicitQuote.findAll(line).forEach { quote ->
      val before=lead.find(line.substring(0,quote.range.first))
-     val after=tail.find(line.substring(quote.range.last+1))
+     val suffix=line.substring(quote.range.last+1)
+     val after=tail.find(suffix)
      val left=acceptName(before?.groups?.get(1)?.value)
      val right=acceptName(after?.groups?.get(2)?.value ?: after?.groups?.get(3)?.value)
      val name=if(left!=null && right!=null && speakerKey(left)!=speakerKey(right)) null else left ?: right
      val verb=after?.groups?.get(1)?.value ?: after?.groups?.get(4)?.value ?: before?.groups?.get(2)?.value
-     findings.add(DialogueAttribution(offset+quote.range.first,offset+quote.range.last+1,name,cue(verb,quote.value)))
+     findings.add(DialogueAttribution(offset+quote.range.first,offset+quote.range.last+1,name,
+      cue(verb,quote.value,trailingFeeling(suffix,after))))
     }
     val label=scriptLine.find(line)
     val name=acceptName(label?.groups?.get(1)?.value)
