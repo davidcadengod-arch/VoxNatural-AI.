@@ -277,11 +277,13 @@ class EditorialUiTest {
    click("Nueva colección")
    captureDialog("secondary-new-shelf","Nueva colección","Color · Bosque")
    click("Editar colección Lecturas de sobremesa")
+   captureDialog("secondary-edit-shelf","Editar colección","Lecturas de sobremesa")
+   click("Editar colección Lecturas de sobremesa")
    clickWindow("Color · Bosque")
    captureDialog("secondary-shelf-color","Color de la colección","Terracota")
    clickWindow("Icono · Estantería")
    captureDialog("secondary-shelf-icon","Icono de la colección","Auriculares")
-   captureDialog("secondary-edit-shelf","Editar colección","Lecturas de sobremesa")
+   clickWindow("Cancelar")
    click("Volver a Biblioteca")
    openBook(requireNotNull(libraryBook(other)).title)
    click("Leer")
@@ -457,8 +459,11 @@ class EditorialUiTest {
   }
   capture(name)
   assertTrue("Expected dialog ${title} with option ${expected}",found)
-  val cancellable=automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Cancelar")
-   ?.firstOrNull { it.text?.toString()=="Cancelar" && it.isClickable }
+  val window=automation.rootInActiveWindow
+  val cancellable=sequenceOf("Cancelar","Cerrar").flatMap { action ->
+   window?.findAccessibilityNodeInfosByText(action).orEmpty().asSequence()
+    .filter { it.text?.toString()==action && it.isClickable && it.isVisibleToUser }
+  }.firstOrNull()
   if(cancellable?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)!=true)
    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
   instrumentation.waitForIdleSync()

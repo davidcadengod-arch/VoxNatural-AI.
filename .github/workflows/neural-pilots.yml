@@ -11,6 +11,10 @@ on:
         description: JSON list of cases to evaluate
         type: string
         default: '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full", "zonos-joy", "zonos-grief"]'
+      arm64:
+        description: Run the selected ZONOS cases on the standard Linux ARM64 runner
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -19,9 +23,14 @@ jobs:
       fail-fast: false
       matrix:
         # A tagged commit can repeat a subset without running unrelated CPU pilots.
-        model: ${{ fromJSON(inputs.cases || (contains(github.event.head_commit.message, '[kitten-pilot]') && '["kitten-packed", "kitten-full"]') || (contains(github.event.head_commit.message, '[zonos-pilot]') && '["zonos-keep2", "zonos-joy", "zonos-grief"]') || '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full", "zonos-joy", "zonos-grief"]') }}
+        model: >-
+          ${{ fromJSON(inputs.cases
+              || (contains(github.event.head_commit.message, '[linux-arm-pilot]') && '["zonos-keep2", "zonos-full"]')
+              || (contains(github.event.head_commit.message, '[kitten-pilot]') && '["kitten-packed", "kitten-full"]')
+              || (contains(github.event.head_commit.message, '[zonos-pilot]') && '["zonos-keep2", "zonos-joy", "zonos-grief"]')
+              || '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full", "zonos-joy", "zonos-grief"]') }}
     name: CPU ${{ matrix.model }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (inputs.arm64 || contains(github.event.head_commit.message, '[linux-arm-pilot]')) && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 35
     env:
       CASE: ${{ matrix.model }}
@@ -81,7 +90,10 @@ jobs:
           esac
           pip freeze
       - name: Verify pinned model inputs
-        run: python scripts/neural-pilot.py "$CASE" "$RUNNER_TEMP/weights" --source "$RUNNER_TEMP/source" --fetch
+        run: |
+          mkdir -p qa-lab
+          lscpu > qa-lab/cpu.txt
+          python scripts/neural-pilot.py "$CASE" "$RUNNER_TEMP/weights" --source "$RUNNER_TEMP/source" --fetch
       - name: Synthesize Spanish corpus locally
         run: |
           set -euo pipefail
@@ -92,6 +104,7 @@ jobs:
           name: laboratory-${{ matrix.model }}
           path: |
             qa-lab/inputs.json
+            qa-lab/cpu.txt
             qa-lab/measurement.json
             qa-lab/synthesis.log
       - uses: actions/upload-artifact@v4
