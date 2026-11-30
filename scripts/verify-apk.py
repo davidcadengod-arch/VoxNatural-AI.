@@ -75,6 +75,8 @@ def verify(path: Path, phonemizer: str) -> None:
         if abis != {"arm64-v8a"}:
             raise ValueError(f"Unexpected native ABIs: {sorted(abis)}")
         if phonemizer == "unam":
+            if not entries.get("assets/licenses/Sherpa-2.0.1-NATIVE-NOTICES.txt"):
+                raise ValueError("Missing Sherpa-ONNX 2.0.1 native license notices")
             if any("/espeak-ng-data/" in name for name in entries):
                 raise ValueError("The UNAM APK must exclude eSpeak data")
         else:
