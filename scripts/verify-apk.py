@@ -55,6 +55,8 @@ def verify(path: Path, phonemizer: str) -> None:
             "assets/licenses/Bouncy-Castle-1.72.txt",
             "assets/licenses/Apache-2.0.txt",
             "assets/licenses/UNAM-G2P-APACHE-2.0.txt",
+            "assets/licenses/ONNX-Runtime-1.28.2-LICENSE.txt",
+            "assets/licenses/ONNX-Runtime-1.28.2-ThirdPartyNotices.txt",
         )
     )
     apk_bytes = path.stat().st_size
