@@ -1557,7 +1557,8 @@ class MainActivity : Activity() {
  }
 
  private fun startConversion(book:LibraryBook,id:Int,fragment:Int=-1,previous:BookConversion?=null,
-  selectedMode:ConversionMode=previous?.mode ?: currentConversionMode(),acceptFragment:Boolean=false) {
+  selectedMode:ConversionMode=previous?.mode ?: currentConversionMode(),acceptFragment:Boolean=false,
+  retake:RetakeCadence=previous?.retake ?: RetakeCadence.ORIGINAL) {
   if(ConversionJobs.activeBook!=null) { toast("Ya hay una conversión en curso");return }
   if(fragment<0 && queue.entries().any { it.book==book.id }) { showPage(Page.QUEUE);return }
   preview.stop()
@@ -1567,6 +1568,7 @@ class MainActivity : Activity() {
    .putExtra("sid",id).putExtra("fragment",fragment).putExtra("acceptFragment",acceptFragment)
    .putExtra("pocketMode",(previous?.pocketMode ?: currentPocketMode()).name)
    .putExtra("narration",(previous?.narration ?: currentNarration()).name)
+   .putExtra("retakeCadence",retake.name)
    .putExtra("conversionMode",selectedMode.name))
   if(page!=Page.BOOK) showPage(Page.BOOK) else refreshContent()
  }
@@ -1581,7 +1583,9 @@ class MainActivity : Activity() {
    if(chunks==null) { toast("No se pudieron abrir los fragmentos");return@editorialChoices }
    editorialChoices("Regenerar fragmento",chunks.mapIndexed { n,text -> "${n+1}. $text" }) { fragment ->
     if(FragmentReview.at(parts,fragment).candidate.isFile) compareFragment(book,voice.id,fragment)
-    else startConversion(book,voice.id,fragment)
+    else editorialChoices("Ritmo de la propuesta",RetakeCadence.entries.map { it.label },0) { cadence ->
+     startConversion(book,voice.id,fragment,retake=RetakeCadence.entries[cadence])
+    }
    }
   }
  }
@@ -2063,7 +2067,7 @@ class MainActivity : Activity() {
    metrics.bounds.width()-insets.left-insets.right
   } else resources.displayMetrics.widthPixels
   window.setBackgroundDrawable(window.decorView.rounded(sand(),24f,palette.border))
-  window.setLayout(minOf(dp(540),(bounds-dp(32)).coerceAtLeast(dp(200))),-2)
+  window.setLayout(minOf(dp(540),(bounds-dp(32)).coerceAtLeast(1)),-2)
   listOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL).forEach { which ->
    dialog.getButton(which)?.apply {
     isAllCaps=false

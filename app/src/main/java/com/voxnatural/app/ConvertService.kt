@@ -98,7 +98,8 @@ class ConvertService:Service(){
   nightly=null
   nightArmed=false
   drainQueue=false
-  if(!launch(entry,i.getIntExtra("fragment",-1),false,i.getBooleanExtra("acceptFragment",false))) stopSelf()
+  if(!launch(entry,i.getIntExtra("fragment",-1),false,i.getBooleanExtra("acceptFragment",false),
+    RetakeCadence.read(i.getStringExtra("retakeCadence")))) stopSelf()
   return START_NOT_STICKY
  }
 
@@ -133,7 +134,8 @@ class ConvertService:Service(){
   return false
  }
 
- private fun launch(entry:QueuedConversion,fragment:Int,fromQueue:Boolean,acceptFragment:Boolean=false):Boolean {
+ private fun launch(entry:QueuedConversion,fragment:Int,fromQueue:Boolean,acceptFragment:Boolean=false,
+  retake:RetakeCadence=RetakeCadence.ORIGINAL):Boolean {
   val folder=File(filesDir,"library/${entry.book}")
   if(!bookIdPattern.matches(entry.book) || !File(folder,"text").isFile) return false
   interrupted=false
@@ -148,7 +150,7 @@ class ConvertService:Service(){
   ConversionJobs.activeBook=id
   val sid=entry.voice
   job=BookConversion(sid,ConversionStage.STARTING,0,0,System.currentTimeMillis(),null,null,fragment,
-   entry.pocket,entry.narration,entry.mode)
+   entry.pocket,entry.narration,entry.mode,retake)
   report(ConversionStage.STARTING)
   notifyService("Convirtiendo documento")
   lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"VoxNatural:convert").apply{acquire(6*60*60*1000L)}
@@ -363,11 +365,12 @@ class ConvertService:Service(){
   try {
    report(ConversionStage.GENERATING,completed=0,total=1)
    NeuralVoice(this,sid,settings.second,settings.first).use {
-    it.generateSegment(fragment.text,temporary,reference?.first,reference?.second ?: 0,fragment.speaker,fragment.cue)
+    it.generateSegment(fragment.text,temporary,reference?.first,reference?.second ?: 0,fragment.speaker,fragment.cue,
+     job.retake)
    }
    checkActive()
    review.publish(temporary)
-   report(ConversionStage.REVIEW,completed=1,total=1)
+   report(ConversionStage.REVIEW,detail=job.retake.label,completed=1,total=1)
   } finally { temporary.delete() }
  }
 

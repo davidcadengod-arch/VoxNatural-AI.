@@ -16,7 +16,7 @@ internal data class BookConversion(
  val voice: Int, val stage: ConversionStage, val completed: Int, val total: Int,
  val startedAt: Long, val remainingSeconds: Long?, val detail: String?, val fragment: Int = -1,
  val pocketMode: PocketMode = PocketMode.ORIGINAL, val narration: NarrationProfile = NarrationProfile.NEUTRAL,
- val mode:ConversionMode=ConversionMode.COMPATIBLE
+ val mode:ConversionMode=ConversionMode.COMPATIBLE, val retake:RetakeCadence=RetakeCadence.ORIGINAL
 ) {
  val percent get() = if (total > 0) (completed * 100L / total).toInt().coerceIn(0, 100) else null
 }
@@ -30,7 +30,8 @@ internal class ConversionJobs(context: Context) {
   BookConversion(json.getInt("voice"), stage, json.getInt("completed"), json.getInt("total"),
    json.getLong("started"), json.optLong("remaining", -1).takeIf { it >= 0 },
    json.optString("detail").takeIf(String::isNotBlank), json.optInt("fragment", -1), PocketMode.read(json.optString("pocketMode")),
-   NarrationProfile.read(json.optString("narration")),ConversionMode.read(json.optString("mode")))
+   NarrationProfile.read(json.optString("narration")),ConversionMode.read(json.optString("mode")),
+   RetakeCadence.read(json.optString("retake")))
  }.getOrNull()
 
  fun write(book: String, job: BookConversion) {
@@ -38,6 +39,7 @@ internal class ConversionJobs(context: Context) {
    .put("completed", job.completed).put("total", job.total).put("started", job.startedAt)
    .put("remaining", job.remainingSeconds ?: -1).put("detail", job.detail.orEmpty())
    .put("fragment", job.fragment).put("pocketMode",job.pocketMode.name).put("narration",job.narration.name).put("mode",job.mode.name)
+   .put("retake",job.retake.name)
   prefs.edit().putString("book:$book", json.toString()).apply()
  }
 

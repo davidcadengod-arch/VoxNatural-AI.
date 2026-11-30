@@ -3,6 +3,14 @@ package com.voxnatural.app
 import java.io.File
 import org.json.JSONObject
 
+internal enum class RetakeCadence(val label:String,val rate:Float) {
+ ORIGINAL("Mantener el ritmo",1f), GENTLE("Ritmo más pausado",.94f), LIVELY("Ritmo más ágil",1.06f);
+
+ companion object {
+  fun read(value:String?)=entries.find { it.name==value } ?: ORIGINAL
+ }
+}
+
 internal data class FragmentReview(val index:Int,val original:File,val candidate:File) {
  fun verify():Boolean = runCatching {
   val info=File(candidate.parentFile,"review-$index.json")

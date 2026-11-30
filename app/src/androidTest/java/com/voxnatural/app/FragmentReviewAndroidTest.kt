@@ -22,7 +22,8 @@ class FragmentReviewAndroidTest {
   fun convert(fragment:Int,approve:Boolean,stage:ConversionStage) {
    instrumentation.runOnMainSync {
     activity.startForegroundService(Intent(context,ConvertService::class.java).putExtra("id",book.name)
-     .putExtra("sid",100).putExtra("fragment",fragment).putExtra("acceptFragment",approve))
+     .putExtra("sid",100).putExtra("fragment",fragment).putExtra("acceptFragment",approve)
+     .putExtra("retakeCadence",RetakeCadence.GENTLE.name))
    }
    val deadline=SystemClock.elapsedRealtime()+120_000
    while(SystemClock.elapsedRealtime()<deadline) {
@@ -47,6 +48,7 @@ class FragmentReviewAndroidTest {
    assertEquals(oldWav,fragmentDigest(wav))
    assertEquals(oldMp3,fragmentDigest(mp3))
    val replacement=fragmentDigest(review.candidate)
+   assertNotEquals(fragmentDigest(review.original),replacement)
    val evidence=File(context.filesDir,"qa-fragment-review").apply { mkdirs() }
    review.original.copyTo(File(evidence,"original.wav"),overwrite=true)
    review.candidate.copyTo(File(evidence,"proposal.wav"),overwrite=true)

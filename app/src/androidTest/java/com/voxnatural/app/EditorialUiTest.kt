@@ -100,13 +100,14 @@ class EditorialUiTest {
     click("Ajustes")
     await { root -> text(root,"Biblioteca Contemporánea") }
     capture("13-settings")
-    captureSettingsDialogs("secondary")
+    captureSettingsDialogs("secondary",featured)
     finish()
     captureBookDialogs(featured,list.first())
     finish()
    }
 
    audio=File(featured,"audio-300.wav").also { writeWave(it,90) }
+   if(mode=="portrait") recordComparison(featured)
    val resume=PlaybackService.positionKey(requireNotNull(audio))
    prefs.edit().putString("lastAudioPath",requireNotNull(audio).absolutePath).putInt(resume,18000)
     .putBoolean("grid",true).commit()
@@ -122,6 +123,9 @@ class EditorialUiTest {
     captureDialog("15-timer","Temporizador de apagado","15 minutos")
     click("Marcadores")
     captureDialog("secondary-audio-bookmarks","Marcadores del audiolibro","Guardar posición actual")
+    await { root -> text(root,"Capítulo primero") }
+    click("Capítulos")
+    captureDialog("secondary-chapters","Capítulos","Capítulo primero")
     click("Opciones de reproducción")
     clickWindow("Exportar WAV o MP3")
     captureDialog("secondary-export","Exportar audio","PocketTTS")
@@ -134,6 +138,27 @@ class EditorialUiTest {
     scrollToText("Conversión")
     await { root -> text(root,"9/24 fragmentos",partial=true) }
     capture("09-conversion")
+    click("Interrumpir")
+    captureDialog("secondary-interrupt","¿Interrumpir la conversión?","fragmentos ya verificados")
+    click("Volver a Biblioteca")
+    val title=requireNotNull(libraryBook(featured)).title
+    openBook(title)
+    click("Opciones de $title")
+    clickWindow("Escuchar otra grabación")
+    captureDialog("secondary-recordings","Grabaciones","PocketTTS")
+    fun selectFragment() {
+     click("Opciones de $title")
+     clickWindow("Regenerar fragmento")
+     clickWindow("PocketTTS")
+     clickWindow("1. Capítulo primero")
+    }
+    selectFragment()
+    captureDialog("secondary-retake-pace","Ritmo de la propuesta","Ritmo más pausado")
+    val parts=neuralParts(featured,300)
+    val staged=File(parts,"candidate.tmp").also { writeWave(it,3) }
+    FragmentReview.at(parts,0).publish(staged)
+    selectFragment()
+    captureDialog("secondary-compare-fragment","Comparar fragmentos","Escuchar propuesta")
    }
    finish()
    context.stopService(Intent(context,PlaybackService::class.java))
@@ -183,7 +208,7 @@ class EditorialUiTest {
   }
  }
 
- private fun captureSettingsDialogs(prefix:String) {
+ private fun captureSettingsDialogs(prefix:String,book:File) {
   val routes=listOf(
    listOf("Ambiente de biblioteca","Ambiente de biblioteca","Oxford","ambience"),
    listOf("Tema claro, oscuro o automático","Apariencia","Automático","theme"),
@@ -202,9 +227,15 @@ class EditorialUiTest {
    click(button)
    captureDialog("$prefix-$slug",title,expected)
   }
-  click("Cola de conversión")
-  click("Procesamiento nocturno")
-  captureDialog("$prefix-night-queue","Procesamiento nocturno","Solo mientras carga")
+  val queue=ConversionQueue(context)
+  queue.enqueue(QueuedConversion(book.name,300,PocketMode.ORIGINAL,NarrationProfile.NEUTRAL))
+  try {
+   click("Cola de conversión")
+   click("Procesamiento nocturno")
+   captureDialog("$prefix-night-queue","Procesamiento nocturno","Solo mientras carga")
+   click("Retirar")
+   captureDialog("$prefix-remove-queue","¿Retirar de la cola?","audios y fragmentos guardados")
+  } finally { queue.remove(book.name) }
  }
 
  private fun captureBookDialogs(featured:File,other:File) {
@@ -231,6 +262,11 @@ class EditorialUiTest {
    clickWindow("Kokoro")
    captureDialog("secondary-casting","Personajes de $title","Ana")
    click(menu)
+   clickWindow("Reparto de personajes")
+   clickWindow("Kokoro")
+   clickWindow("Ana · Dora")
+   captureDialog("secondary-cast-voice","Voz para Ana","Dora")
+   click(menu)
    clickWindow("Guardar en colección")
    captureDialog("secondary-book-shelf","Colección de «$title»","Lecturas de sobremesa")
    click(menu)
@@ -240,6 +276,12 @@ class EditorialUiTest {
    click("Ver colecciones")
    click("Nueva colección")
    captureDialog("secondary-new-shelf","Nueva colección","Color · Bosque")
+   click("Editar colección Lecturas de sobremesa")
+   clickWindow("Color · Bosque")
+   captureDialog("secondary-shelf-color","Color de la colección","Terracota")
+   clickWindow("Icono · Estantería")
+   captureDialog("secondary-shelf-icon","Icono de la colección","Auriculares")
+   captureDialog("secondary-edit-shelf","Editar colección","Lecturas de sobremesa")
    click("Volver a Biblioteca")
    openBook(requireNotNull(libraryBook(other)).title)
    click("Leer")
@@ -261,6 +303,17 @@ class EditorialUiTest {
    clickWindow("Marcador")
    captureDialog("secondary-reader-bookmark","Marcador de lectura","Guardar posición")
   } finally { manuscript.writeText(before) }
+ }
+
+ private fun recordComparison(book:File) {
+  val parts=neuralParts(book,300).apply { mkdirs() }
+  File(book,"completed-index-300").writeText(parts.name)
+  File(parts,"chunks.json").writeText("[\"Capítulo primero\"]")
+  File(parts,"chapters.json").writeText("{\"0\":\"Capítulo primero\"}")
+  File(parts,"progressive-count").writeText("1")
+  File(parts,"progressive-pauses").writeText("0")
+  val original=File(parts,"0.wav").also { writeWave(it,2) }
+  File(parts,"0.done").writeText(fragmentDigest(original))
  }
 
  private fun clickWindow(label:String) {

@@ -12,6 +12,8 @@ Se probaron cuatro fragmentos idénticos en runners Linux x86‑64. Los pesos y 
 | ZONOS3-Mini PTQ con decodificador ZAC keep2 | 1.115.476.064 B | 48,54 s | 0,664 | 1.437,0 MiB |
 | ZONOS3-Mini PTQ con decodificador ZAC completo | 2.863.053.888 B | 48,74 s | 1,804 | 5.056,2 MiB |
 | VoxCPM2, pesos publicados | 4.960.730.311 B | 40,38 s | 9,590 | 11.137,4 MiB |
+| KittenTTS 2, checkpoint ternario en contenedor BF16 | 4.570.386.717 B | 49,02 s | 7,218 | 6.036,9 MiB |
+| KittenTTS 2, checkpoint ternario empaquetado | 2.055.733.793 B | 50,30 s | 11,182 | 6.256,5 MiB |
 
 El RTF divide el tiempo de síntesis por la duración generada. En ZONOS se lanzó el CLI por fragmento y el tiempo incluye la carga en cada proceso. Las ejecuciones usaron runners separados. Los valores sirven para identificar rutas prometedoras y límites de las configuraciones probadas. Las duraciones, el RTF y el RSS corresponden a x86‑64. Los bytes de entrada corresponden a los archivos verificados y no a una instalación Android medida.
 
@@ -19,7 +21,11 @@ El ZONOS con decodificador completo comparte el mismo backbone PTQ que keep2. La
 
 El manifiesto español de Qwen 0.6B de Arm referencia 32 archivos que suman 2.956.984.051 B contando todos sus decodificadores y la referencia de voz. Con la base de prueba quedan 44.365.444 B hasta el límite, antes de contar runtimes adicionales. El port 1.7B de luweigen publica un vocoder ONNX FP32 para CPU que ocupa 1.747.020.722 B junto a los dos GGUF Q4_0 y las tablas. La ruta CPU sigue requiriendo el runtime del port y una referencia preparada. La variante HTP usa QNN para Snapdragon. [Manifiesto español](https://huggingface.co/Arm/qwen3-tts-0-6b-base-mix-precision/blob/bb0f32639c3d262a1018ec41a07a7a8bb047c81c/qwen3_tts_base_es_manifest.json) · [Port 1.7B](https://huggingface.co/luweigen/qwen3-tts-1.7b-android/tree/74775a046c228f58485bdb6f17ed8eed22552046)
 
-El piloto Qwen 0.6B produjo WAV válidos en dos de tres pasadas. El último intento dio RTF 3,519 y RSS máximo 3.826,1 MiB. La pasada restante agotó el límite de 900 segundos. Chatterbox LatAm V3 necesitó restaurar los dos buffers deterministas del frontend mel, manteniendo la carga estricta de pesos. Con una sola copia, sus archivos y la instalación medida de partida sumarían 4.707.340.631 B. Kitten Ternary necesitó el vocoder S3Gen MeanFlow y los archivos exactos de su voz española 157.
+El piloto Qwen 0.6B produjo WAV válidos en dos de tres pasadas. El último intento dio RTF 3,519 y RSS máximo 3.826,1 MiB. La pasada restante agotó el límite de 900 segundos. Chatterbox LatAm V3 necesitó restaurar los dos buffers deterministas del frontend mel, manteniendo la carga estricta de pesos. Con una sola copia, sus archivos y la instalación medida de partida sumarían 4.707.340.631 B.
+
+Kitten Ternary necesitó el códec S3Gen MeanFlow, el perfil español 157 y Transformers 4.57.1, la versión declarada por el checkpoint. Con Transformers 5.24.1 ambos formatos devolvieron solo 0,16 s al primer segmento. Con 4.57.1 ambos sintetizaron los cuatro fragmentos con semilla 724. Los WAV resultaron distintos. Los formatos contienen el checkpoint ternario en presentaciones diferentes y el ensayo usó runners separados, por lo que no se atribuye la diferencia exclusivamente al empaquetado. Con el formato empaquetado y una sola copia, el cálculo de base más insumos es 3.554.384.298 B antes de añadir el runtime. [Mediciones y muestras](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46407749237)
+
+Los controles nativos de ZONOS3 se ensayaron con el mismo texto, semilla y decodificador keep2. La dirección `emotions.happy=2` dio 44,21 s, `emotions.sad=2` dio 51,01 s y el control sin dirección adicional dio 48,74 s. Las tres huellas difieren. El archivo `steer.gguf` ocupa 204.960 B. Se verificó la generación y el cambio de señal. La emoción percibida, la estabilidad de voz y la fidelidad de las palabras quedan por evaluar. [Controles en Linux](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46408247157)
 
 El binario PocketTTS publicado con la release 4.0.1 superó la comprobación SHA-256 y enumera el perfil `spanish_24l`. El repositorio de pesos respondió HTTP 401 al consultar `languages/spanish_24l/model.safetensors` fijado en `db04f0e65347`. No se obtuvo un WAV de 24 capas. La comparación con los cinco grafos INT8 existentes queda pendiente del acceso a los pesos. [Release](https://github.com/kyutai-labs/pocket-tts/releases/tag/v4.0.1) · [Repositorio con acceso](https://huggingface.co/kyutai/pocket-tts/tree/db04f0e65347)
 
@@ -35,9 +41,13 @@ Los WAV tienen nombres codificados. Para una prueba a ciegas, se pueden comparti
 | C6T | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46320217078/artifacts/15333717838) |
 | D4G | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46320217078/artifacts/15333941603) |
 | E2S | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46404143000/artifacts/15370019029) |
+| H8L | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46407749237/artifacts/15372283455) |
+| L9E | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46408247157/artifacts/15372658043) |
+| M2N | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46407749237/artifacts/15373872143) |
 | N5J | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46320217078/artifacts/15332479827) |
 | R7Q | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46320217078/artifacts/15333338721) |
 | S9K | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46320217078/artifacts/15333024601) |
+| U5L | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46408247157/artifacts/15373448435) |
 | V3B | [Descarga](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46320217078/artifacts/15334305182) |
 
 ## Implementación Android en el PR
@@ -57,3 +67,5 @@ El commit `1ef4527` pasó 16 pruebas instrumentadas de síntesis y almacenamient
 El APK paralelo anterior `VoxNatural-Pruebas.apk` del commit `0e710d90a64e9f21d1acc4ba1a7d34fc70694692` pesa 771.371.334 B y tiene SHA-256 `ad175a5568cc9feb6434b75a1de8c2cc5a1f22549c68f9c6f57074faaf712970`. Se verificó el hash y se instaló mediante `adb` en emulador. El ZIP que contiene el APK pesa 620.409.028 B. [Artefacto histórico](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46314480637/artifacts/15331566975)
 
 ZONOS3 produjo un ejecutable ELF AArch64 con Android NDK r27c y API 35. La compilación verifica las dependencias dinámicas y conserva el SHA-256 del binario y las revisiones de los submódulos. La primera prueba de compilación con API 26 falló en `posix_spawn`. Está pendiente la ejecución del modelo en Android. [Evidencia de compilación](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46406620242/artifacts/15372721516)
+
+MOSS sintetizó texto libre en modo avión desde una aplicación de prueba ARM64 instalada en un emulador Android 15 x86‑64 con traducción de instrucciones. La tokenización SentencePiece JNI coincidió con la referencia Python. Se verificaron dos WAV, de 2,80 s y 8,16 s, generados en 42,34 s y 99,44 s. La inicialización tardó 10,92 s, con 2.277.692 KiB de RSS máximo del proceso. El APK principal conserva los cuatro motores existentes. El rendimiento sostenido y la calidad de narración en Exynos requieren mediciones independientes. [WAV, hashes y resultados del piloto](https://github.com/davidcadengod-arch/VoxNatural-AI./actions/runs/46408357496/artifacts/15372479152)
