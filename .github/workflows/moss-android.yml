@@ -1,0 +1,147 @@
+name: Experimental MOSS Android synthesis
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths:
+      - '.github/workflows/moss-android.yml'
+      - 'scripts/moss-android/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MOSS_REVISION: dc75ef90620157bc73cd2950614c79b4eba3ee01
+      SPM_REVISION: 31646a467d2051eb904e0b45de3a73e91fe1c1e3
+      NDK: 27.2.12479018
+      PACKAGE: com.openmoss.ttsnano.onnxruntime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build the isolated ARM64 pilot
+        run: |
+          set -euo pipefail
+          mkdir -p qa-moss
+          checkout() {
+            git init "$3"
+            git -C "$3" fetch --depth 1 "https://github.com/$1.git" "$2"
+            git -C "$3" checkout --detach FETCH_HEAD
+          }
+          checkout OpenMOSS/MOSS-TTS-Nano "$MOSS_REVISION" "$RUNNER_TEMP/moss"
+          demo="$RUNNER_TEMP/moss/examples/android_onnx_runtime"
+          main="$demo/app/src/main"
+          cpp="$main/cpp"
+          mkdir -p "$cpp"
+          checkout google/sentencepiece "$SPM_REVISION" "$cpp/sentencepiece"
+          cp scripts/moss-android/CMakeLists.txt scripts/moss-android/tokenizer.cpp "$cpp/"
+          cp scripts/moss-android/MossPilot.kt "$main/java/com/openmoss/ttsnano/onnxruntime/"
+          python - "$demo" <<'PY'
+          from pathlib import Path
+          import sys
+
+          demo = Path(sys.argv[1])
+          build = demo / 'app/build.gradle.kts'
+          source = build.read_text()
+          assert 'targetSdk = 35' in source
+          source = source.replace('targetSdk = 35', 'targetSdk = 35\n        ndk { abiFilters += "arm64-v8a" }')
+          source = source.replace('compileSdk = 35', '''compileSdk = 35
+              ndkVersion = "27.2.12479018"
+              externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }''')
+          build.write_text(source)
+          manifest = demo / 'app/src/main/AndroidManifest.xml'
+          source = manifest.read_text()
+          assert '</manifest>' in source
+          manifest.write_text(source.replace('</manifest>', '''    <instrumentation android:name=".MossPilot"
+              android:targetPackage="com.openmoss.ttsnano.onnxruntime" />
+          </manifest>'''))
+          PY
+          sdkmanager_path="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
+          echo "sdkmanager_path=$sdkmanager_path" >> "$GITHUB_ENV"
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" "ndk;$NDK" 'cmake;3.22.1'
+          gradle --project-dir "$demo" --no-daemon :app:assembleDebug 2>&1 | tee qa-moss/build.log
+          unzip -Z1 "$demo/app/build/outputs/apk/debug/app-debug.apk" | grep '^lib/' | tee qa-moss/apk-libraries.txt
+          grep -Fxq lib/arm64-v8a/libvox_moss_tokenizer.so qa-moss/apk-libraries.txt
+      - name: Verify model inputs before going offline
+        run: |
+          set -euo pipefail
+          pip install numpy sentencepiece==0.2.1
+          python -B scripts/neural-pilot.py moss "$RUNNER_TEMP/moss-models" \
+            --source "$RUNNER_TEMP/moss" --output qa-moss --fetch
+          printf '%s\n' 'El tren se detuvo antes de llegar al pueblo.' \
+            'Informe simulado. No se registró fiebre. La muestra contenía cero coma cinco mililitros.' \
+            > "$RUNNER_TEMP/moss-models/pilot-es.txt"
+      - name: Run Spanish synthesis on Android 15 with ARM64 libraries
+        run: |
+          set -euo pipefail
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          test -r /dev/kvm && test -w /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/moss-avds"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/moss-android-home"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          avd_path="$ANDROID_AVD_HOME/moss-qa.avd"
+          echo no | "$(dirname "$sdkmanager_path")/avdmanager" create avd --force --name moss-qa --package "$image" --path "$avd_path"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/moss-qa.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd moss-qa -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-moss/emulator.log 2>&1 &
+          booted=false
+          for attempt in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              booted=true
+              break
+            fi
+            sleep 3
+          done
+          "$booted"
+          apk="$RUNNER_TEMP/moss/examples/android_onnx_runtime/app/build/outputs/apk/debug/app-debug.apk"
+          adb install --abi arm64-v8a "$apk"
+          adb shell dumpsys package "$PACKAGE" | grep -F 'primaryCpuAbi=arm64-v8a' | tee qa-moss/abi.txt
+          model_path="/sdcard/Android/data/$PACKAGE/files/moss_tts_onnx"
+          adb shell am start -W -n "$PACKAGE/.MainActivity"
+          adb push "$RUNNER_TEMP/moss-models/." "$model_path/"
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell am instrument -w "$PACKAGE/.MossPilot" | tee qa-moss/instrumentation.txt
+          grep -Fxq 'INSTRUMENTATION_RESULT: status=ok' qa-moss/instrumentation.txt
+          for output in sample-1.wav sample-2.wav moss-android.json; do
+            adb exec-out run-as "$PACKAGE" cat "cache/$output" > "qa-moss/$output"
+          done
+          python - <<'PY'
+          import json
+          import os
+          import wave
+          from pathlib import Path
+          import numpy as np
+          import sentencepiece
+
+          root = Path(os.environ['RUNNER_TEMP']) / 'moss-models' / 'MOSS-TTS-Nano-100M-ONNX'
+          tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(root / 'tokenizer.model'))
+          report = json.loads(Path('qa-moss/moss-android.json').read_text())
+          for index, sample in enumerate(report['samples'], 1):
+              assert tokenizer.encode(sample['text']) == sample['tokens']
+              with wave.open(f'qa-moss/sample-{index}.wav', 'rb') as wav:
+                  assert wav.getsampwidth() == 2 and wav.getnchannels() == 1
+                  assert abs(wav.getnframes() / wav.getframerate() * 1000 - sample['duration_ms']) < 2
+                  pcm = np.frombuffer(wav.readframes(wav.getnframes()), dtype='<i2')
+                  assert float(np.std(pcm)) > 98
+          PY
+          (cd qa-moss && sha256sum sample-*.wav) > qa-moss/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moss-android-arm64-evidence
+          path: qa-moss/
