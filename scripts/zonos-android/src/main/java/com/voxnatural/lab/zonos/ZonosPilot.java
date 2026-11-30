@@ -49,7 +49,8 @@ public final class ZonosPilot extends Instrumentation {
             } finally {
                 close(session);
             }
-            Files.writeString(new File(output, "zonos-android.json").toPath(), report.put("samples", samples).toString(2));
+            byte[] json = report.put("samples", samples).toString(2).getBytes(StandardCharsets.UTF_8);
+            Files.write(new File(output, "zonos-android.json").toPath(), json);
             var result = new Bundle();
             result.putString("status", "ok");
             finish(Activity.RESULT_OK, result);
