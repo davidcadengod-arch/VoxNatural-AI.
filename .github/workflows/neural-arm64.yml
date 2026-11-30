@@ -2,17 +2,28 @@ name: Experimental neural pilots (Android ARM64)
 on:
   push:
     branches: [codex/beta3-audit-qa]
-    paths: ['.github/workflows/neural-arm64.yml']
+    paths: ['.github/workflows/neural-arm64.yml', 'scripts/zonos-android/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   zonos-android:
-    name: Compile ZONOS3 for Android ARM64
+    name: Compile and exercise ZONOS3 on Android ARM64
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Cross-compile the pinned native engine
         shell: bash
         run: |
@@ -24,6 +35,7 @@ jobs:
           git -C "$source" submodule update --init --recursive servers/ggml/ggml third_party/zyphra-textnorm
           sdkmanager_path="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
           test -x "$sdkmanager_path"
+          echo "sdkmanager_path=$sdkmanager_path" >> "$GITHUB_ENV"
           "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'ndk;27.2.12479018'
           rustup target add aarch64-linux-android
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
@@ -36,6 +48,11 @@ jobs:
           # change confined to the imported-library path in this pilot checkout.
           sed -i 's#TEXTNORM_TARGET_DIR}/release/libzyphra#TEXTNORM_TARGET_DIR}/aarch64-linux-android/release/libzyphra#' "$graph/CMakeLists.txt"
           mkdir -p qa-arm64
+          cp scripts/zonos-android/bridge.cpp "$graph/src/vox-android-probe.cpp"
+          cat >> "$graph/CMakeLists.txt" <<'CMAKE'
+          add_library(zonos_pilot SHARED src/vox-android-probe.cpp)
+          target_link_libraries(zonos_pilot PRIVATE zonos3 zonos3-audio ggml-cpu log)
+          CMAKE
           git -C "$source" log -1 --format=%H > qa-arm64/source.txt
           git -C "$source" submodule status --recursive >> qa-arm64/source.txt
           git -C "$source" diff -- servers/ggml/CMakeLists.txt > qa-arm64/build-path.patch
@@ -44,12 +61,79 @@ jobs:
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-35 -DANDROID_STL=c++_static \
             -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF \
             -DCMAKE_BUILD_TYPE=Release 2>&1 | tee qa-arm64/configure.log
-          cmake --build "$graph/android" -j 4 --target zonos3-cli 2>&1 | tee qa-arm64/build.log
+          cmake --build "$graph/android" -j 4 --target zonos3-cli zonos_pilot 2>&1 | tee qa-arm64/build.log
           readelf -h -d "$graph/android/zonos3-cli" | tee qa-arm64/elf.txt
           grep -q AArch64 qa-arm64/elf.txt
           (cd "$graph/android" && sha256sum zonos3-cli) > qa-arm64/sha256.txt
+          readelf -h -d "$graph/android/libzonos_pilot.so" > qa-arm64/jni-elf.txt
+      - name: Build and provision an isolated test application
+        run: |
+          set -euo pipefail
+          demo=scripts/zonos-android
+          libraries="$demo/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$libraries"
+          cp "$RUNNER_TEMP/zonos/servers/ggml/android/libzonos_pilot.so" "$libraries/"
+          gradle --project-dir "$demo" --no-daemon :assembleDebug 2>&1 | tee qa-arm64/gradle.log
+          pip install numpy
+          python -B scripts/neural-pilot.py zonos-keep2 "$RUNNER_TEMP/zonos-models" \
+            --source "$RUNNER_TEMP/zonos" --output qa-arm64 --fetch
+          printf '%s\n' 'El tren se detuvo antes de llegar al pueblo.' \
+            'Informe simulado. No se registró fiebre. La muestra contenía cero coma cinco mililitros.' \
+            > "$RUNNER_TEMP/zonos-models/gguf/pilot-es.txt"
+      - name: Verify Spanish synthesis in airplane mode
+        run: |
+          set -euo pipefail
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          test -r /dev/kvm && test -w /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/zonos-avds"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/zonos-android-home"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          avd_path="$ANDROID_AVD_HOME/zonos-qa.avd"
+          echo no | "$(dirname "$sdkmanager_path")/avdmanager" create avd --force --name zonos-qa --package "$image" --path "$avd_path"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/zonos-qa.ini"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd zonos-qa -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-arm64/emulator.log 2>&1 &
+          booted=false
+          for attempt in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              booted=true
+              break
+            fi
+            sleep 3
+          done
+          "$booted"
+          package=com.voxnatural.lab.zonos
+          adb install --abi arm64-v8a scripts/zonos-android/build/outputs/apk/debug/*.apk
+          adb shell dumpsys package "$package" | grep -F 'primaryCpuAbi=arm64-v8a' | tee qa-arm64/abi.txt
+          adb shell run-as "$package" mkdir -p files/models
+          tar -C "$RUNNER_TEMP/zonos-models" -cf - gguf | adb shell -T run-as "$package" tar -xf - -C files/models
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell am instrument -w "$package/.ZonosPilot" | tee qa-arm64/instrumentation.txt
+          grep -Fxq 'INSTRUMENTATION_RESULT: status=ok' qa-arm64/instrumentation.txt
+          for output in zonos-1.wav zonos-2.wav zonos-android.json; do
+            adb exec-out run-as "$package" cat "cache/$output" > "qa-arm64/$output"
+          done
+          python - <<'PY'
+          import json
+          import wave
+          from pathlib import Path
+          import numpy as np
+
+          report = json.loads(Path('qa-arm64/zonos-android.json').read_text())
+          for index, sample in enumerate(report['samples'], 1):
+              with wave.open(f'qa-arm64/zonos-{index}.wav', 'rb') as wav:
+                  assert wav.getsampwidth() == 2 and wav.getnchannels() == 1
+                  assert abs(wav.getnframes() / wav.getframerate() * 1000 - sample['duration_ms']) < 2
+                  pcm = np.frombuffer(wav.readframes(wav.getnframes()), dtype='<i2')
+                  assert float(np.std(pcm)) > 98
+          PY
+          (cd qa-arm64 && sha256sum zonos-*.wav) > qa-arm64/WAV.sha256
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: zonos3-android-arm64-build-evidence
+          name: zonos3-android-arm64-evidence
           path: qa-arm64/
