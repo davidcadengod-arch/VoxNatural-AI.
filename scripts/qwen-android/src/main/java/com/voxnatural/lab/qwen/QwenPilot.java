@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import org.json.JSONObject;
 
@@ -33,7 +34,8 @@ public final class QwenPilot extends Instrumentation {
             try (var status = Files.lines(new File("/proc/self/status").toPath())) {
                 report.put("peak_rss", status.filter(line -> line.startsWith("VmHWM:")).findFirst().orElse(""));
             }
-            Files.writeString(new File(context.getCacheDir(), "qwen-android.json").toPath(), report.toString(2));
+            Files.write(new File(context.getCacheDir(), "qwen-android.json").toPath(),
+                report.toString(2).getBytes(StandardCharsets.UTF_8));
             result.putString("status", "ok");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
