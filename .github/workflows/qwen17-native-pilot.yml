@@ -1,4 +1,4 @@
-name: Experimental Qwen3-TTS 1.7B native GGUF
+name: Experimental Qwen3-TTS native GGUF
 on:
   push:
     branches: [codex/beta3-audit-qa]
@@ -14,6 +14,12 @@ env:
 jobs:
   linux-arm64:
     if: ${{ !contains(github.event.head_commit.message, '[android-build]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(contains(github.event.head_commit.message, '[qwen06]') && '["0.6b"]' || '["0.6b", "1.7b"]') }}
+    env:
+      MODEL_SIZE: ${{ matrix.model }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     steps:
@@ -25,48 +31,56 @@ jobs:
           git -C "$source_dir" fetch --depth 1 https://github.com/Danmoreng/qwen3-tts.cpp.git "$SOURCE_REVISION"
           git -C "$source_dir" checkout --detach FETCH_HEAD
           git -C "$source_dir" submodule update --init --recursive
-          mkdir -p qa-qwen17
-          git -C "$source_dir" rev-parse HEAD > qa-qwen17/revisions.txt
-          git -C "$source_dir" submodule status --recursive >> qa-qwen17/revisions.txt
-          sha256sum "$source_dir/LICENSE" "$source_dir/ggml/LICENSE" > qa-qwen17/licenses.sha256
-          lscpu > qa-qwen17/cpu.txt
+          mkdir -p qa-qwen
+          git -C "$source_dir" rev-parse HEAD > qa-qwen/revisions.txt
+          git -C "$source_dir" submodule status --recursive >> qa-qwen/revisions.txt
+          sha256sum "$source_dir/LICENSE" "$source_dir/ggml/LICENSE" > qa-qwen/licenses.sha256
+          lscpu > qa-qwen/cpu.txt
           cmake -S "$source_dir" -B "$source_dir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DQWEN3_TTS_TIMING=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
-          cmake --build "$source_dir/build" -j 4 --target qwen3-tts-cli 2>&1 | tee qa-qwen17/build.log
+          cmake --build "$source_dir/build" -j 4 --target qwen3-tts-cli 2>&1 | tee qa-qwen/build.log
       - name: Verify the two talkers and their shared BF16 vocoder
         run: |
           set -euo pipefail
           models="$RUNNER_TEMP/qwen-gguf"
           mkdir -p "$models"
-          cat > qa-qwen17/inputs.sha256 <<SUMS
-          $TALKER_Q8_SHA  qwen-talker-1.7b-customvoice-Q8_0.gguf
-          dd5d70d3f7d09ffc707f4c25eabb1773e0f1f568e02c17ca72a08592334c276c  qwen-talker-1.7b-customvoice-BF16.gguf
-          $VOCODER_BF16_SHA  qwen-tokenizer-12hz-BF16.gguf
-          SUMS
+          case "$MODEL_SIZE" in
+            0.6b)
+              q8=4eb38675c736ed6ac72012846ac8d6ef80e5af8bc05726870f0b3a6569588519
+              bf16=389a153f03e16913eaa8cd8da730a36944ea7e783f9cd17457c00c3de8a28d3e
+              ;;
+            1.7b)
+              q8="$TALKER_Q8_SHA"
+              bf16=dd5d70d3f7d09ffc707f4c25eabb1773e0f1f568e02c17ca72a08592334c276c
+              ;;
+            *) exit 1 ;;
+          esac
+          printf '%s  %s\n' "$q8" "qwen-talker-$MODEL_SIZE-customvoice-Q8_0.gguf" \
+            "$bf16" "qwen-talker-$MODEL_SIZE-customvoice-BF16.gguf" \
+            "$VOCODER_BF16_SHA" qwen-tokenizer-12hz-BF16.gguf > qa-qwen/inputs.sha256
           while read -r checksum name; do
             curl -fL --silent --show-error --retry 3 \
               "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/$MODEL_REVISION/$name" -o "$models/$name"
-          done < qa-qwen17/inputs.sha256
-          (cd "$models" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-qwen17/inputs.sha256") \
-            | tee qa-qwen17/input-verification.txt
-          wc -c "$models"/*.gguf > qa-qwen17/input-bytes.txt
-          # This is the common vocoder filename for CLI model discovery. Keep a single copy.
-          ln -s qwen-tokenizer-12hz-BF16.gguf "$models/qwen-tokenizer-12hz.gguf"
+          done < qa-qwen/inputs.sha256
+          (cd "$models" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-qwen/inputs.sha256") \
+            | tee qa-qwen/input-verification.txt
+          wc -c "$models"/*.gguf > qa-qwen/input-bytes.txt
       - name: Synthesize the same Spanish text and speaker for each precision
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
           cli="$RUNNER_TEMP/qwen-native/build/qwen3-tts-cli"
           models="$RUNNER_TEMP/qwen-gguf"
-          printf '%s\n' 'El tren se detuvo antes de llegar al pueblo. Afuera, la neblina cubría los árboles más bajos.' > qa-qwen17/text.txt
+          printf '%s\n' 'El tren se detuvo antes de llegar al pueblo. Afuera, la neblina cubría los árboles más bajos.' > qa-qwen/text.txt
           for configuration in 'Q8_0 W8D' 'BF16 B1V'; do
             read -r precision code <<< "$configuration"
-            timeout 720 /usr/bin/time -v -o "qa-qwen17/$code.resources" "$cli" \
-              -m "$models" --model-name "qwen-talker-1.7b-customvoice-$precision.gguf" \
+            timeout 720 /usr/bin/time -v -o "qa-qwen/$code.resources" "$cli" \
+              -m "$models" --model-name "qwen-talker-$MODEL_SIZE-customvoice-$precision.gguf" \
+              --codec-model "$models/qwen-tokenizer-12hz-BF16.gguf" \
               --speaker ryan --language es --threads 2 --seed 724 --max-tokens 512 \
-              --text "$(cat qa-qwen17/text.txt)" --output "qa-qwen17/$code.wav" \
-              2>&1 | tee "qa-qwen17/$code.log"
-            python3 - "qa-qwen17/$code.wav" <<'PY'
+              --text "$(cat qa-qwen/text.txt)" --output "qa-qwen/$code.wav" \
+              2>&1 | tee "qa-qwen/$code.log"
+            python3 - "qa-qwen/$code.wav" <<'PY'
           import array
           import statistics
           import sys
@@ -79,14 +93,15 @@ jobs:
               print(sys.argv[1], recording.getnframes() / recording.getframerate())
           PY
           done
-          (cd qa-qwen17 && sha256sum B1V.wav W8D.wav) > qa-qwen17/WAV.sha256
+          (cd qa-qwen17 && sha256sum B1V.wav W8D.wav) > qa-qwen/WAV.sha256
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: qwen17-linux-arm64-evidence
-          path: qa-qwen17/
+          name: qwen-${{ matrix.model }}-linux-arm64-evidence
+          path: qa-qwen/
 
   android-arm64:
+    if: ${{ !contains(github.event.head_commit.message, '[qwen06]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
