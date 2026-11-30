@@ -93,3 +93,47 @@ jobs:
         with:
           name: blind-${{ matrix.model }}
           path: qa-lab/blind/
+  zonos-android:
+    name: Compile ZONOS3 for Android ARM64
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cross-compile the pinned native engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/zonos"
+          git init "$source"
+          git -C "$source" fetch --depth 1 https://github.com/Zyphra/Zonos3.git a50e14117d99181ba7f28047b451ba03ba1a09a9
+          git -C "$source" checkout --detach FETCH_HEAD
+          git -C "$source" submodule update --init --recursive servers/ggml/ggml third_party/zyphra-textnorm
+          sdkmanager 'ndk;27.2.12479018'
+          rustup target add aarch64-linux-android
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          export CARGO_BUILD_TARGET=aarch64-linux-android
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
+          export AR_aarch64_linux_android="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          graph="$source/servers/ggml"
+          # Cargo nests target builds under the target triple. Keep the source
+          # change confined to the imported-library path in this pilot checkout.
+          sed -i 's#TEXTNORM_TARGET_DIR}/release/libzyphra#TEXTNORM_TARGET_DIR}/aarch64-linux-android/release/libzyphra#' "$graph/CMakeLists.txt"
+          mkdir -p qa-arm64
+          git -C "$source" log -1 --format=%H > qa-arm64/source.txt
+          git -C "$source" submodule status --recursive >> qa-arm64/source.txt
+          git -C "$source" diff -- servers/ggml/CMakeLists.txt > qa-arm64/build-path.patch
+          cmake -S "$graph" -B "$graph/android" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_BUILD_TYPE=Release 2>&1 | tee qa-arm64/configure.log
+          cmake --build "$graph/android" -j 4 --target zonos3-cli 2>&1 | tee qa-arm64/build.log
+          readelf -h -d "$graph/android/zonos3-cli" | tee qa-arm64/elf.txt
+          grep -q AArch64 qa-arm64/elf.txt
+          (cd "$graph/android" && sha256sum zonos3-cli) > qa-arm64/sha256.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zonos3-android-arm64-build-evidence
+          path: qa-arm64/
