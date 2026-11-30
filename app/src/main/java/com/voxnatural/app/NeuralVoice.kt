@@ -60,9 +60,14 @@ class NeuralVoice internal constructor(
   tts=OfflineTts(config=config)
   if(!pocket && !piper && (if(supertonic)sid-200 else sid) !in 0 until tts.numSpeakers()){tts.release();error("Voz no disponible en el modelo")}
  }
- fun generate(text:String,out:File,referenceAudio:FloatArray?=null,referenceSampleRate:Int=0){
-  val speed=narration.speed(text)
-  val audio=if(pocket){val ref=if(referenceAudio!=null) Pair(referenceAudio,referenceSampleRate) else defaultReference;tts.generateWithConfig(text,GenerationConfig(referenceAudio=ref.first,referenceSampleRate=ref.second,speed=speed,numSteps=10))} else if(supertonic) tts.generateWithConfig(text,GenerationConfig(sid=sid-200,speed=speed,numSteps=8,extra=mapOf("lang" to "es"))) else phonemizer.generate(tts,text,if(piper)0 else sid,speed)
+ fun generate(text:String,out:File,referenceAudio:FloatArray?=null,referenceSampleRate:Int=0) =
+  generateSegment(text,out,referenceAudio,referenceSampleRate,sid,DeliveryCue.NEUTRAL)
+
+ internal fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
+  speaker:Int,cue:DeliveryCue) {
+  require(compatibleSpeaker(sid,speaker)) { "La voz asignada necesita el mismo motor que el narrador" }
+  val speed=(narration.speed(text)*cue.rate).coerceIn(.88f,1.08f)
+  val audio=if(pocket){val ref=if(referenceAudio!=null) Pair(referenceAudio,referenceSampleRate) else defaultReference;tts.generateWithConfig(text,GenerationConfig(referenceAudio=ref.first,referenceSampleRate=ref.second,speed=speed,numSteps=10))} else if(supertonic) tts.generateWithConfig(text,GenerationConfig(sid=speaker-200,speed=speed,numSteps=8,extra=mapOf("lang" to "es"))) else phonemizer.generate(tts,text,if(piper)0 else speaker,speed)
   val samples=audio.samples
   require(samples.isNotEmpty() && audio.sampleRate in 8000..192000) { "Audio neuronal inválido" }
   // Preserve dynamics: attenuate only peaks that risk clipping, with short edge fades.

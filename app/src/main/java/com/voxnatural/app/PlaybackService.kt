@@ -142,6 +142,7 @@ class PlaybackService : Service() {
   if (file != null) return
   val source=prefs.getString("lastAudioPath",null)?.let(::File) ?: return
   val folder=source.parentFile
+  if(folder!=null && !RecordingReplacement.recoverIfNeeded(folder)) return
   val voice=prefs.getInt("lastStreamVoice",-1)
   if(voice>=0 && folder?.canonicalFile?.parentFile==File(filesDir,"library").canonicalFile) {
    val audio=ProgressiveAudio.open(folder,voice)
@@ -153,8 +154,9 @@ class PlaybackService : Service() {
   if(allowed(source)) open(source,false)
  }
  private fun allowed(candidate: File): Boolean = runCatching {
-  candidate.isFile && candidate.canonicalFile.parentFile?.parentFile == File(filesDir, "library").canonicalFile &&
-   candidate.name.matches(Regex("audio(?:-[-]?[0-9]+)?\\.(?:mp3|wav)"))
+  candidate.canonicalFile.parentFile?.parentFile == File(filesDir,"library").canonicalFile &&
+   candidate.name.matches(Regex("audio(?:-[-]?[0-9]+)?\\.(?:mp3|wav)")) &&
+   RecordingReplacement.recoverIfNeeded(requireNotNull(candidate.parentFile)) && candidate.isFile
  }.getOrDefault(false)
 
  private fun open(source: File, autoplay: Boolean) {

@@ -31,13 +31,21 @@ internal object DocumentText {
   return document
  }
 
- private fun readPdf(file:File):String {
+ fun pdfPages(file:File):List<String> = extractPdf(file,"\u000c").split('\u000c').let { pages ->
+  if(pages.lastOrNull().orEmpty().isBlank()) pages.dropLast(1) else pages
+ }
+
+ private fun readPdf(file:File):String=extractPdf(file)
+
+ private fun extractPdf(file:File,separator:String?=null):String {
   val memory=MemoryUsageSetting.setupMixed(24L*1024*1024,256L*1024*1024)
   return PDDocument.load(file,memory).use { document ->
    require(!document.isEncrypted) { "PDF protegido no admitido" }
    require(document.numberOfPages<=5000) { "El PDF supera el límite de páginas" }
    val output=StringBuilder()
-   PDFTextStripper().writeText(document,object:Writer() {
+   val stripper=PDFTextStripper()
+   if(separator!=null) stripper.pageEnd=separator
+   stripper.writeText(document,object:Writer() {
     override fun write(buffer:CharArray,offset:Int,count:Int) {
      require(output.length+count<=PREPARED_CHARS) { "El texto preparado supera el límite" }
      output.append(buffer,offset,count)

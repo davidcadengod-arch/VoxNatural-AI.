@@ -22,6 +22,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
@@ -99,6 +100,9 @@ class EditorialUiTest {
     click("Ajustes")
     await { root -> text(root,"Biblioteca Contemporánea") }
     capture("13-settings")
+    captureSettingsDialogs("secondary")
+    finish()
+    captureBookDialogs(featured,list.first())
     finish()
    }
 
@@ -116,6 +120,11 @@ class EditorialUiTest {
    if(mode=="portrait") {
     click("Temporizador")
     captureDialog("15-timer","Temporizador de apagado","15 minutos")
+    click("Marcadores")
+    captureDialog("secondary-audio-bookmarks","Marcadores del audiolibro","Guardar posición actual")
+    click("Opciones de reproducción")
+    clickWindow("Exportar WAV o MP3")
+    captureDialog("secondary-export","Exportar audio","PocketTTS")
    }
    click("Minimizar reproductor")
    await { root -> description(root,"Pausar audiolibro") && text(root,"Tu estantería") }
@@ -139,6 +148,13 @@ class EditorialUiTest {
      launch()
      await { root -> text(root,"Mi biblioteca") && text(root,"Atlas de los jardines nocturnos") }
      capture("theme-$theme")
+     if(theme=="night") {
+      click("Ajustes")
+      click("Tema claro, oscuro o automático")
+      captureDialog("secondary-night-theme","Apariencia","Automático")
+      click("Diccionario de pronunciación")
+      captureDialog("secondary-night-form","Diccionario de pronunciación","Reglas para toda la biblioteca")
+     }
      finish()
     }
     measureThumbnail(featured)
@@ -165,6 +181,106 @@ class EditorialUiTest {
    edit.commit()
    created.forEach(File::deleteRecursively)
   }
+ }
+
+ private fun captureSettingsDialogs(prefix:String) {
+  val routes=listOf(
+   listOf("Ambiente de biblioteca","Ambiente de biblioteca","Oxford","ambience"),
+   listOf("Tema claro, oscuro o automático","Apariencia","Automático","theme"),
+   listOf("Predeterminada · PocketTTS","Voz predeterminada","Kokoro","default-voice"),
+   listOf("Narración · Neutra","Perfil de narración","Literaria","profile"),
+   listOf("PocketTTS · Original · 4 hilos","Hilos de PocketTTS","Equilibrado","threads"),
+   listOf("Conversión · Compatible","Modo de conversión","Elenco contextual","modes"),
+   listOf("Diccionario de pronunciación","Diccionario de pronunciación","Reglas para toda la biblioteca","dictionary"),
+   listOf("Velocidad","Velocidad de reproducción","1,25×","speed"),
+   listOf("Importar WAV para PocketTTS","Referencia autorizada","Tengo autorización","reference"),
+   listOf("Uso de almacenamiento","Uso de almacenamiento","Configuración, referencias","storage"),
+   listOf("Limpiar archivos temporales","¿Limpiar archivos temporales?","Los libros y sus grabaciones","cache"),
+   listOf("Licencias y atribuciones","Licencias y atribuciones","Apache-2.0.txt","licenses")
+  )
+  routes.forEach { (button,title,expected,slug) ->
+   click(button)
+   captureDialog("$prefix-$slug",title,expected)
+  }
+  click("Cola de conversión")
+  click("Procesamiento nocturno")
+  captureDialog("$prefix-night-queue","Procesamiento nocturno","Solo mientras carga")
+ }
+
+ private fun captureBookDialogs(featured:File,other:File) {
+  prefs.edit().remove("lastAudioPath").remove("selectedBook").commit()
+  launch()
+  val title=requireNotNull(libraryBook(featured)).title
+  val manuscript=File(featured,"text")
+  val before=manuscript.readText()
+  manuscript.writeText(before+"\nLa puerta se abrió después de una larga espera bajo el cielo del valle\n" +
+   "mientras el visitante avanzaba.\n—Ven conmigo —dijo Ana.\n—Ya voy —susurró Lucía.")
+  try {
+   openBook(title)
+   click("Convertir en audiolibro")
+   captureDialog("secondary-voice-selector","Voz para la conversión","PocketTTS")
+   val menu="Opciones de $title"
+   click(menu)
+   clickWindow("Editar título y autor")
+   captureDialog("secondary-book-edit","Editar libro",title)
+   click(menu)
+   clickWindow("Preparar texto para narración")
+   captureDialog("secondary-text-preparation","Preparación del texto","Salto de maquetación")
+   click(menu)
+   clickWindow("Reparto de personajes")
+   clickWindow("Kokoro")
+   captureDialog("secondary-casting","Personajes de $title","Ana")
+   click(menu)
+   clickWindow("Guardar en colección")
+   captureDialog("secondary-book-shelf","Colección de «$title»","Lecturas de sobremesa")
+   click(menu)
+   clickWindow("Eliminar documento")
+   captureDialog("secondary-delete","¿Eliminar «$title»?","Se eliminarán el documento")
+   click("Volver a Biblioteca")
+   click("Ver colecciones")
+   click("Nueva colección")
+   captureDialog("secondary-new-shelf","Nueva colección","Color · Bosque")
+   click("Volver a Biblioteca")
+   openBook(requireNotNull(libraryBook(other)).title)
+   click("Leer")
+   clickWindow("Vista")
+   captureDialog("secondary-reader-view","Visualización","Tema del lector")
+   clickWindow("Vista")
+   clickWindow("Tema del lector")
+   captureDialog("secondary-reader-theme","Tema del lector","Sepia")
+   clickWindow("Vista")
+   clickWindow("Tamaño de letra")
+   captureDialog("secondary-reader-font","Tamaño de letra","22 sp")
+   clickWindow("Vista")
+   clickWindow("Interlineado")
+   captureDialog("secondary-reader-spacing","Interlineado","Cómodo")
+   clickWindow("Buscar")
+   captureDialog("secondary-reader-search","Buscar en libro","Buscar")
+   clickWindow("Nota")
+   captureDialog("secondary-reader-note","Anotación","Guardar")
+   clickWindow("Marcador")
+   captureDialog("secondary-reader-bookmark","Marcador de lectura","Guardar posición")
+  } finally { manuscript.writeText(before) }
+ }
+
+ private fun clickWindow(label:String) {
+  val deadline=SystemClock.elapsedRealtime()+7000
+  while(SystemClock.elapsedRealtime()<deadline) {
+   val root=instrumentation.uiAutomation.rootInActiveWindow
+   for(node in root?.findAccessibilityNodeInfosByText(label).orEmpty()) {
+    if(node.text?.toString()!=label) continue
+    var action:android.view.accessibility.AccessibilityNodeInfo?=node
+    while(action!=null) {
+     if(action.isClickable && action.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) {
+      instrumentation.waitForIdleSync()
+      return
+     }
+     action=action.parent
+    }
+   }
+   SystemClock.sleep(100)
+  }
+  fail("Expected clickable dialog item $label")
  }
 
  private fun fixtures(stamp:Long):List<File> {
@@ -288,7 +404,10 @@ class EditorialUiTest {
   }
   capture(name)
   assertTrue("Expected dialog ${title} with option ${expected}",found)
-  instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+  val cancellable=automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Cancelar")
+   ?.firstOrNull { it.text?.toString()=="Cancelar" && it.isClickable }
+  if(cancellable?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)!=true)
+   instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
   instrumentation.waitForIdleSync()
  }
  private fun capture(name:String) {

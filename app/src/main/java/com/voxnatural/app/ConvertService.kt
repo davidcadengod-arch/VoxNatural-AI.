@@ -93,12 +93,12 @@ class ConvertService:Service(){
   val requested=i?.getStringExtra("id")
   if(requested==null || !bookIdPattern.matches(requested)){stopSelf();return START_NOT_STICKY}
   val entry=QueuedConversion(requested,i.getIntExtra("sid",-1),PocketMode.read(i.getStringExtra("pocketMode")),
-   NarrationProfile.read(i.getStringExtra("narration")))
+   NarrationProfile.read(i.getStringExtra("narration")),mode=ConversionMode.read(i.getStringExtra("conversionMode")))
   handler.removeCallbacks(waitForConditions)
   nightly=null
   nightArmed=false
   drainQueue=false
-  if(!launch(entry,i.getIntExtra("fragment",-1),false)) stopSelf()
+  if(!launch(entry,i.getIntExtra("fragment",-1),false,i.getBooleanExtra("acceptFragment",false))) stopSelf()
   return START_NOT_STICKY
  }
 
@@ -133,7 +133,7 @@ class ConvertService:Service(){
   return false
  }
 
- private fun launch(entry:QueuedConversion,fragment:Int,fromQueue:Boolean):Boolean {
+ private fun launch(entry:QueuedConversion,fragment:Int,fromQueue:Boolean,acceptFragment:Boolean=false):Boolean {
   val folder=File(filesDir,"library/${entry.book}")
   if(!bookIdPattern.matches(entry.book) || !File(folder,"text").isFile) return false
   interrupted=false
@@ -148,11 +148,14 @@ class ConvertService:Service(){
   ConversionJobs.activeBook=id
   val sid=entry.voice
   job=BookConversion(sid,ConversionStage.STARTING,0,0,System.currentTimeMillis(),null,null,fragment,
-   entry.pocket,entry.narration)
+   entry.pocket,entry.narration,entry.mode)
   report(ConversionStage.STARTING)
   notifyService("Convirtiendo documento")
   lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"VoxNatural:convert").apply{acquire(6*60*60*1000L)}
-  if(sid>=0) Thread { runConversion { synthesisLock.withLock { checkActive(); convertNeural(folder,sid,fragment) } } }.start()
+  if(sid>=0) Thread { runConversion { synthesisLock.withLock { checkActive()
+   RecordingReplacement.restore(folder)
+   if(fragment>=0) reviewFragment(folder,sid,fragment,acceptFragment)
+   else convertNeural(folder,sid) } } }.start()
   else tts=TextToSpeech(this){status->
    if(status!=TextToSpeech.SUCCESS) runConversion { error("Motor local de Android no disponible") }
    else Thread{runConversion { synthesisLock.withLock { checkActive(); convert(folder) } }}.start()
@@ -255,12 +258,14 @@ class ConvertService:Service(){
    finishAudio(folder,-1)
    if(!interrupted) parts.deleteRecursively()
  }
- private fun convertNeural(folder:File,sid:Int,fragment:Int){
-   val source=File(folder,"text").readText()
+ private fun convertNeural(folder:File,sid:Int){
+   val source=readCleanup(folder) ?: File(folder,"text").readText()
    val pronunciation=Pronunciation(this)
    val index=preparedChapters(folder)
-   val plan=planNarration(source,index) { pronunciation.apply(it,folder.name) }
-   val (chunks,pauses,chapters)=plan
+   val assignments=NarrativeCasting(this).read(folder.name,sid)
+   val plan=planContextualNarration(source,index,{ pronunciation.apply(it,folder.name) },job.mode,job.narration,sid,assignments)
+   val (chunks,pauses,chapters)=plan.document
+   val fragments=chunks.indices.map { PlannedFragment(chunks[it],plan.speakers[it],plan.cues[it]) }
    val text=pronunciation.apply(source,folder.name)
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
    val profile=job.narration
@@ -270,23 +275,25 @@ class ConvertService:Service(){
     else "${profile.name}:${mode.name}\u0000$text"
    val indexedIdentity=if(index.isEmpty()) identity else
     "chapter-spine-v1:" + index.joinToString(",") { it.offset.toString() } + "\u0000" + identity
-   val generation=ConversionIdentity.key("voice=$sid:profile=${profile.name}:mode=${mode.name}:runtime=${if(USES_ESPEAK_DATA) 1 else 2}",reference)
+   val generation=generationFingerprint(sid,profile,mode,reference)
    val base=neuralParts(folder,sid)
-   val originalKey=ConversionIdentity.key(indexedIdentity,reference)
+   val planIdentity=if(job.mode==ConversionMode.COMPATIBLE) indexedIdentity
+    else jsonPlan(fragments).toString()+"\u0000"+job.mode.name+"\u0000"+indexedIdentity
+   val originalKey=ConversionIdentity.key(planIdentity,reference)
    val originalCheckpoint=checkpointFor(base,originalKey)
    val oldPlan=File(originalCheckpoint,"chunks.json").takeIf(File::isFile)?.let(::readFragmentTexts)
    val key=if(oldPlan!=null && oldPlan!=chunks)
-    ConversionIdentity.key("segments-v2\u0000"+indexedIdentity,reference) else originalKey
+    ConversionIdentity.key("segments-v2\u0000"+planIdentity,reference) else originalKey
    val parts=checkpointFor(base,key).apply{mkdirs()}
    val sourceCheckpoints=listOf(latestNeuralParts(folder,sid),completedNeuralParts(folder,sid)).distinct()
     .filter { it!=parts && File(it,"generation").takeIf(File::isFile)?.readText()==generation }
-    .map { checkpoint -> checkpoint to File(checkpoint,"chunks.json").takeIf(File::isFile)?.let(::readFragmentTexts).orEmpty()
+    .map { checkpoint -> checkpoint to readPlannedFragments(checkpoint,sid).orEmpty()
      .withIndex().groupBy({ it.value },{ it.index }) }
    File(parts,"generation").writeText(generation)
    val signature=File(parts,"signature")
    if(!signature.isFile || signature.readText()!=key) signature.writeText(key)
-   File(folder,"parts-index-$sid").writeText(parts.name)
    File(parts,"chunks.json").writeText(org.json.JSONArray(chunks).toString())
+   writePlan(parts,fragments,job.copy(pocketMode=mode))
    File(parts,"chapters.json").writeText(org.json.JSONObject(chapters.mapKeys { it.key.toString() }).toString())
    val pauseFile=File(parts,"progressive-pauses.tmp")
    pauseFile.writeText(narrationPauses.joinToString("\n"))
@@ -294,12 +301,7 @@ class ConvertService:Service(){
    val count=File(parts,"progressive-count.tmp")
    count.writeText(chunks.size.toString())
    require(count.renameTo(File(parts,"progressive-count")))
-   if(fragment>=0) {
-    require(fragment in chunks.indices) { "Fragmento inexistente" }
-    require(chunks.indices.filter { it!=fragment }.all { n ->
-     reusableFragment(File(parts,"$n.wav"),File(parts,"$n.done"))
-    }) { "Primero completa la conversión con la configuración actual" }
-   }
+   atomicText(File(folder,"parts-index-$sid"),parts.name)
    var engine:NeuralVoice?=null
    val remaining=remainingCharacters(chunks)
    try {
@@ -308,19 +310,17 @@ class ConvertService:Service(){
      checkActive()
      val f=File(parts,"$index.wav")
      val done=File(parts,"$index.done")
-     if(index!=fragment) {
-      val available=reusableFragment(f,done) || sourceCheckpoints.any { (checkpoint,lookup) ->
-       lookup[chunk].orEmpty().any { cached ->
-        reuseFragment(File(checkpoint,"$cached.wav"),File(checkpoint,"$cached.done"),f,done)
-       }
+     val available=reusableFragment(f,done) || sourceCheckpoints.any { (checkpoint,lookup) ->
+      lookup[fragments[index]].orEmpty().any { cached ->
+       reuseFragment(File(checkpoint,"$cached.wav"),File(checkpoint,"$cached.done"),f,done)
       }
-      if(available) { progress(index+1,chunks.size,remainingCharacters=remaining[index+1]);continue }
      }
+     if(available) { progress(index+1,chunks.size,remainingCharacters=remaining[index+1]);continue }
      val voice=engine ?: NeuralVoice(this,sid,mode,profile).also { engine=it }
      val started=SystemClock.elapsedRealtime()
      val staged=File(parts,"$index.wav.tmp")
      try {
-      voice.generate(chunk,staged,reference?.first,reference?.second?:0)
+      voice.generateSegment(chunk,staged,reference?.first,reference?.second?:0,plan.speakers[index],plan.cues[index])
       checkActive()
       publishFragment(staged,f,done)
       progress(index+1,chunks.size,started,chunk.length,remaining[index+1])
@@ -333,11 +333,95 @@ class ConvertService:Service(){
    File(folder,"completed-index-$sid").writeText(parts.name)
    finishAudio(folder,sid)
  }
- private fun readFragmentTexts(file:File):List<String>?=runCatching {
-  require(file.length() in 2..(64*1024*1024))
-  val stored=org.json.JSONArray(file.readText())
-  (0 until stored.length()).map(stored::getString)
- }.getOrNull()
+
+ private fun reviewFragment(folder:File,sid:Int,index:Int,accept:Boolean) {
+  val wav=File(folder,"audio-$sid.wav")
+  val mp3=File(folder,"audio-$sid.mp3")
+  val parts=completedNeuralParts(folder,sid)
+  require(validNeuralWav(wav)) { "Se necesita una grabación WAV completa" }
+  val fragments=readPlannedFragments(parts,sid) ?: error("No se encontraron los fragmentos originales")
+  require(index in fragments.indices)
+  val review=FragmentReview.at(parts,index)
+  if(accept) {
+   require(review.verify()) { "La propuesta cambió. Genera otra muestra" }
+   applyFragment(folder,parts,fragments.size,review,wav,mp3)
+   review.discard()
+   report(ConversionStage.DONE,completed=fragments.size,total=fragments.size)
+   return
+  }
+  val reference=if(sid==300) NeuralVoice.loadReference(this) else null
+  val known=File(parts,"generation").takeIf(File::isFile)?.readText()
+  val saved=readPlan(parts,sid)
+  val combinations=if(saved!=null) listOf(saved.profile to saved.pocket)
+   else NarrationProfile.entries.flatMap { profile ->
+    (if(sid==300) PocketMode.entries else listOf(PocketMode.ORIGINAL)).map { profile to it }
+   }
+  val settings=combinations.firstOrNull { (profile,pocket) -> generationFingerprint(sid,profile,pocket,reference)==known }
+   ?: error("La configuración original no está disponible. Se conserva la grabación existente")
+  val fragment=fragments[index]
+  val temporary=File.createTempFile("regeneration-",".wav",parts)
+  try {
+   report(ConversionStage.GENERATING,completed=0,total=1)
+   NeuralVoice(this,sid,settings.second,settings.first).use {
+    it.generateSegment(fragment.text,temporary,reference?.first,reference?.second ?: 0,fragment.speaker,fragment.cue)
+   }
+   checkActive()
+   review.publish(temporary)
+   report(ConversionStage.REVIEW,completed=1,total=1)
+  } finally { temporary.delete() }
+ }
+
+ private fun applyFragment(folder:File,parts:File,total:Int,review:FragmentReview,wav:File,mp3:File) {
+  val pauses=File(parts,"progressive-pauses").readLines().map(String::toInt)
+  require(pauses.size==total && pauses.all { it in 0..10_000 }) { "Las pausas originales no están disponibles" }
+  val oldLength=requireNotNull(neuralWavDuration(review.original))
+  val newLength=requireNotNull(neuralWavDuration(review.candidate))
+  var prefix=0L
+  val source=(0 until total).map { index ->
+   checkActive()
+   val file=File(parts,"$index.wav")
+   require(reusableFragment(file,File(parts,"$index.done"))) { "Hay fragmentos incompletos en la grabación" }
+   if(index<review.index) prefix+=requireNotNull(neuralWavDuration(file))+pauses[index].toLong()
+   if(index==review.index) review.candidate else file
+  }
+  require(prefix<=Int.MAX_VALUE)
+  val staged=RecordingReplacement.stage(folder)
+  try {
+   val updatedWav=File(staged,"new.wav")
+   val updatedMp3=File(staged,"new.mp3")
+   report(ConversionStage.JOINING)
+   merge(source,updatedWav,pauses)
+   report(ConversionStage.ENCODING)
+   Mp3Encoder.encode(updatedWav,updatedMp3)
+   val newPart=File(staged,"new-part.wav")
+   review.candidate.copyTo(newPart)
+   val checksum=File(staged,"new-part.done").apply { writeText(fragmentDigest(newPart)) }
+   require(review.verify())
+   checkActive()
+   RecordingReplacement.publish(folder,staged,listOf(
+    updatedWav to wav,updatedMp3 to mp3,newPart to review.original,checksum to File(parts,"${review.index}.done")
+   ))
+   val preferences=getSharedPreferences(PLAYBACK_PREFS,MODE_PRIVATE)
+   val editor=preferences.edit()
+   fun adjusted(position:Int)=remapFragmentPosition(position,prefix.toInt(),oldLength,newLength)
+   for(file in listOf(wav,mp3)) {
+    val position=PlaybackService.positionKey(file)
+    if(preferences.contains(position)) editor.putInt(position,adjusted(preferences.getInt(position,0)))
+    val key="audioMarks:${file.absolutePath}"
+    preferences.getStringSet(key,null)?.let { marks ->
+     editor.putStringSet(key,marks.map { value -> value.toIntOrNull()?.let(::adjusted)?.toString() ?: value }.toSet())
+    }
+   }
+   val progressive="progressive:${folder.name}:${parts.name}"
+   if(preferences.contains("$progressive:merged")) editor.putInt("$progressive:merged",
+    adjusted(preferences.getInt("$progressive:merged",0)))
+   if(preferences.contains(progressive)) {
+    val streamStart=(prefix-pauses.take(review.index).sumOf(Int::toLong)).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
+    editor.putInt(progressive,remapFragmentPosition(preferences.getInt(progressive,0),streamStart,oldLength,newLength))
+   }
+   editor.apply()
+  } finally { RecordingReplacement.cleanUnpublished(staged) }
+ }
 
  private fun merge(files:List<File>,out:File,pauses:List<Int> = emptyList()){
   val tmp=File(out.parentFile,"audio.tmp")

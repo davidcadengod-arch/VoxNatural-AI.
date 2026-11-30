@@ -8,7 +8,7 @@ private val clinicalUnit=Regex("^(?:mg|mL|g|L|kg|mcg|[µμ]g|mmHg|%)(?:\\b|\\s|$
 
 internal data class NeuralSegments(val chunks: List<String>, val pauses: List<Int>)
 
-internal fun segmentNeuralText(text: String): NeuralSegments {
+internal fun segmentNeuralText(text: String, preferSentenceEnd:Boolean=false): NeuralSegments {
   val normalized=Normalizer.normalize(text,Normalizer.Form.NFC)
    .replace("\r\n","\n").replace('\r','\n').replace("\u00ad","").replace('\u00a0',' ')
   val chunks=mutableListOf<String>()
@@ -27,11 +27,11 @@ internal fun segmentNeuralText(text: String): NeuralSegments {
    while(finish!=BreakIterator.DONE){
     val sentence=clean.substring(begin,finish).trim()
     if(pending.isNotEmpty() && pending.length+sentence.length+1>260){
-     emit(pending,100);pending=""
+     emit(pending,if(preferSentenceEnd) 70 else 100);pending=""
     }
     pending=(pending+" "+sentence).trim()
     while(pending.length>260){
-     val clause=(259 downTo 121).firstOrNull { index ->
+     val clause=(259 downTo if(preferSentenceEnd) 85 else 121).firstOrNull { index ->
       pending[index] in charArrayOf(';',':',',') &&
        pending.getOrNull(index+1)?.isWhitespace()==true
      } ?: -1
@@ -41,9 +41,9 @@ internal fun segmentNeuralText(text: String): NeuralSegments {
       val alternative=pending.lastIndexOf(' ',space-1)
       if(alternative>0) space=alternative
      }
-     var cut=if(clause>120)clause+1 else if(space>0)space+1 else 260
+     var cut=if(clause>=0)clause+1 else if(space>0)space+1 else 260
      if(Character.isHighSurrogate(pending[cut-1]))cut--
-     emit(pending.substring(0,cut),if(clause>120)70 else 0)
+     emit(pending.substring(0,cut),if(clause>=0)70 else 0)
      pending=pending.substring(cut).trim()
     }
     begin=finish;finish=breaks.next()

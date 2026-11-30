@@ -45,11 +45,14 @@ internal fun booksIn(folder: File): List<LibraryBook> = folder.listFiles().orEmp
  .filter(File::isDirectory).mapNotNull(::libraryBook).sortedWith(
   compareByDescending<LibraryBook> { it.importedAt }.thenBy { it.id })
 
-internal fun bookRecordings(folder: File): List<BookAudio> = folder.listFiles().orEmpty()
+internal fun bookRecordings(folder:File):List<BookAudio> {
+ if(!RecordingReplacement.recoverIfNeeded(folder)) return emptyList()
+ return folder.listFiles().orEmpty()
  .filter { it.isFile && it.length() > 0 && audioName.matches(it.name) }
  .groupBy { audioName.matchEntire(it.name)?.groupValues?.get(1)?.toIntOrNull() }
  .map { (id, files) -> BookAudio(id, files.sortedBy { it.extension != "mp3" }) }
  .sortedByDescending { recording -> recording.files.maxOf(File::lastModified) }
+}
 
 private val audioName = Regex("audio(?:-(-?[0-9]+))?\\.(?:mp3|wav)")
 

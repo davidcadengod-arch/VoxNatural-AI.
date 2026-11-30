@@ -69,8 +69,15 @@ internal class VoicePreview(context: Context, private val canPlay: () -> Boolean
   }
  }
 
- private fun play(file: File) {
-  output=file
+ fun playExisting(file:File) {
+  stop()
+  if(!canPlay()) { setState("Pausa el audiolibro para escuchar la comparación");return }
+  if(!validNeuralWav(file)) { setState("La muestra no está disponible");return }
+  play(file,temporary=false)
+ }
+
+ private fun play(file:File,temporary:Boolean=true) {
+  output=file.takeIf { temporary }
   try {
    val current=MediaPlayer()
    player=current

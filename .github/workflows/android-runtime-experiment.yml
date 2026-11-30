@@ -280,6 +280,9 @@ jobs:
           adb shell am instrument -w -e class com.voxnatural.app.ConversionQueueAndroidTest \
             "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/queue-test.txt
           grep -E '^OK \(' qa-device/queue-test.txt
+          adb shell am instrument -w -e class com.voxnatural.app.FragmentReviewAndroidTest \
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/fragment-review-test.txt
+          grep -E '^OK \(' qa-device/fragment-review-test.txt
           adb shell am instrument -w -e class com.voxnatural.app.InstalledStorageTest \
             "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/storage-test.txt
           grep -E '^OK \(' qa-device/storage-test.txt

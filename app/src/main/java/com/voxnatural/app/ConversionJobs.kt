@@ -6,7 +6,7 @@ import java.util.concurrent.locks.ReentrantLock
 
 internal enum class ConversionStage(val label: String) {
  STARTING("Inicializando motor"), GENERATING("Generando audio"), JOINING("Uniendo fragmentos"),
- ENCODING("Codificando MP3"), DONE("Audiolibro listo"), INTERRUPTED("Conversión interrumpida"), PAUSED("Conversión en pausa"),
+ ENCODING("Codificando MP3"), REVIEW("Muestra lista para comparar"), DONE("Audiolibro listo"), INTERRUPTED("Conversión interrumpida"), PAUSED("Conversión en pausa"),
  STOPPING("Deteniendo al finalizar el fragmento"), ERROR("No se pudo convertir");
 
  val active get() = this in setOf(STARTING, GENERATING, JOINING, ENCODING, STOPPING)
@@ -15,7 +15,8 @@ internal enum class ConversionStage(val label: String) {
 internal data class BookConversion(
  val voice: Int, val stage: ConversionStage, val completed: Int, val total: Int,
  val startedAt: Long, val remainingSeconds: Long?, val detail: String?, val fragment: Int = -1,
- val pocketMode: PocketMode = PocketMode.ORIGINAL, val narration: NarrationProfile = NarrationProfile.NEUTRAL
+ val pocketMode: PocketMode = PocketMode.ORIGINAL, val narration: NarrationProfile = NarrationProfile.NEUTRAL,
+ val mode:ConversionMode=ConversionMode.COMPATIBLE
 ) {
  val percent get() = if (total > 0) (completed * 100L / total).toInt().coerceIn(0, 100) else null
 }
@@ -29,14 +30,14 @@ internal class ConversionJobs(context: Context) {
   BookConversion(json.getInt("voice"), stage, json.getInt("completed"), json.getInt("total"),
    json.getLong("started"), json.optLong("remaining", -1).takeIf { it >= 0 },
    json.optString("detail").takeIf(String::isNotBlank), json.optInt("fragment", -1), PocketMode.read(json.optString("pocketMode")),
-   NarrationProfile.read(json.optString("narration")))
+   NarrationProfile.read(json.optString("narration")),ConversionMode.read(json.optString("mode")))
  }.getOrNull()
 
  fun write(book: String, job: BookConversion) {
   val json = JSONObject().put("voice", job.voice).put("stage", job.stage.name)
    .put("completed", job.completed).put("total", job.total).put("started", job.startedAt)
    .put("remaining", job.remainingSeconds ?: -1).put("detail", job.detail.orEmpty())
-   .put("fragment", job.fragment).put("pocketMode",job.pocketMode.name).put("narration",job.narration.name)
+   .put("fragment", job.fragment).put("pocketMode",job.pocketMode.name).put("narration",job.narration.name).put("mode",job.mode.name)
   prefs.edit().putString("book:$book", json.toString()).apply()
  }
 

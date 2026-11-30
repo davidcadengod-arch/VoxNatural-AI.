@@ -5,7 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class QueuedConversion(
- val book:String, val voice:Int, val pocket:PocketMode, val narration:NarrationProfile, val paused:Boolean=false
+ val book:String, val voice:Int, val pocket:PocketMode, val narration:NarrationProfile, val paused:Boolean=false,
+ val mode:ConversionMode=ConversionMode.COMPATIBLE
 )
 
 internal class ConversionQueue(context:Context) {
@@ -18,7 +19,7 @@ internal class ConversionQueue(context:Context) {
   return (0 until items.length()).map { index ->
    val item=items.getJSONObject(index)
    QueuedConversion(item.getString("book"),item.getInt("voice"),PocketMode.read(item.optString("pocket")),
-    NarrationProfile.read(item.optString("narration")),item.optBoolean("paused"))
+    NarrationProfile.read(item.optString("narration")),item.optBoolean("paused"),ConversionMode.read(item.optString("mode")))
   }
  }
  private fun update(transform:(List<QueuedConversion>)->List<QueuedConversion>):Boolean=synchronized(monitor) {
@@ -28,7 +29,7 @@ internal class ConversionQueue(context:Context) {
   val items=JSONArray()
   after.forEach { entry ->
    items.put(JSONObject().put("book",entry.book).put("voice",entry.voice).put("pocket",entry.pocket.name)
-    .put("narration",entry.narration.name).put("paused",entry.paused))
+    .put("narration",entry.narration.name).put("paused",entry.paused).put("mode",entry.mode.name))
   }
   check(prefs.edit().putString("entries",items.toString()).commit()) { "No se pudo guardar la cola" }
   true
