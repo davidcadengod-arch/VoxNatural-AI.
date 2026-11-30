@@ -189,7 +189,23 @@ def setup(case, models, source, threads):
         from kittenml import KittenTTS
 
         runtime = KittenTTS(str(models), device="cpu", cache_dir=str(models / "hub"), weights=case.removeprefix("kitten-"))
-        return lambda text: (runtime.generate(text, voice="SpanishAbuela", normalize=False), runtime.sample_rate)
+
+        def synthesize(text):
+            # Record the raw decoder chunks before the official postprocessing so
+            # we can distinguish decoder failures from early stop and trim issues.
+            chunks = []
+            for chunk in runtime.generate_stream(text, voice="SpanishAbuela", normalize=False, advanced={"seed": 724}):
+                samples = np.asarray(chunk)
+                print(json.dumps(dict(decoder_shape=list(samples.shape), decoder_samples=samples.size,
+                                      nonfinite=int(np.count_nonzero(~np.isfinite(samples))))), file=sys.stderr, flush=True)
+                chunks.append(chunk)
+            from kittenml.kittentts2.text import join_chunks
+            joined = join_chunks(chunks, runtime.sample_rate)
+            if joined is None:
+                raise ValueError("Kitten emitted no audio tokens")
+            return joined, runtime.sample_rate
+
+        return synthesize
     raise ValueError(case)
 
 
@@ -219,12 +235,14 @@ def main():
     initialization = time.perf_counter() - start
     measures, segments = [], []
     rate = None
-    for excerpt in list(COMMON.segments(corpus.decode()))[:args.limit]:
+    for index, excerpt in enumerate(list(COMMON.segments(corpus.decode()))[:args.limit], 1):
         before = time.perf_counter()
         audio, sample_rate = generate(excerpt)
         duration = time.perf_counter() - before
         values = np.asarray(audio, dtype=np.float32).squeeze()
-        assert values.ndim == 1 and len(values) > sample_rate and np.isfinite(values).all()
+        nonfinite = int(np.count_nonzero(~np.isfinite(values)))
+        if values.ndim != 1 or values.size <= sample_rate or nonfinite:
+            raise ValueError(f"{args.case}, segment {index}: {values.shape=} {sample_rate=} {nonfinite=}")
         assert float(np.max(np.abs(values))) > 0.003
         assert rate is None or rate == sample_rate
         rate = sample_rate

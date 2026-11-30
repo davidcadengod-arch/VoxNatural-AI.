@@ -47,6 +47,10 @@ class FragmentReviewAndroidTest {
    assertEquals(oldWav,fragmentDigest(wav))
    assertEquals(oldMp3,fragmentDigest(mp3))
    val replacement=fragmentDigest(review.candidate)
+   val evidence=File(context.filesDir,"qa-fragment-review").apply { mkdirs() }
+   review.original.copyTo(File(evidence,"original.wav"),overwrite=true)
+   review.candidate.copyTo(File(evidence,"proposal.wav"),overwrite=true)
+   File(evidence,"SHA256SUMS").writeText("${fragmentDigest(review.original)}  original.wav\n$replacement  proposal.wav\n")
    convert(0,true,ConversionStage.DONE)
    assertEquals(replacement,fragmentDigest(review.original))
    assertTrue(reusableFragment(review.original,File(directory,"0.done")))

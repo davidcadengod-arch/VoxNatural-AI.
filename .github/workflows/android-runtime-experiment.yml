@@ -290,6 +290,15 @@ jobs:
           cat qa-device/installed-storage.txt
           stat -c 'apk_file_bytes=%s' runtime-apk/VoxNatural-Pruebas.apk
 
+      - name: Verify WAVs from the fragment comparison
+        if: matrix.suite == 'synthesis' && steps.emulator.outputs.ready == 'true'
+        run: |
+          mkdir qa-device/fragment-review
+          for file in original.wav proposal.wav SHA256SUMS; do
+            adb exec-out run-as com.voxnatural.app.integral cat "files/qa-fragment-review/$file" > "qa-device/fragment-review/$file"
+          done
+          (cd qa-device/fragment-review && sha256sum --check SHA256SUMS)
+
       - uses: actions/upload-artifact@v4
         if: always() && steps.virtualization.outputs.available == 'true'
         with:

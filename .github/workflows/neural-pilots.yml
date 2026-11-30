@@ -5,6 +5,11 @@ on:
     paths:
       - 'scripts/neural-pilot.py'
   workflow_dispatch:
+    inputs:
+      cases:
+        description: JSON list of cases to evaluate
+        type: string
+        default: '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full"]'
 permissions:
   contents: read
 jobs:
@@ -12,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [moss, qwen06, qwen17, chatterbox, chatterbox-latam, voxcpm, kitten-packed, kitten-full, zonos-keep2, zonos-full]
+        # Use [kitten-pilot] in the commit message for a targeted repeat of both weight formats.
+        model: ${{ fromJSON(inputs.cases || (contains(github.event.head_commit.message, '[kitten-pilot]') && '["kitten-packed", "kitten-full"]') || '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full"]') }}
     name: CPU ${{ matrix.model }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
