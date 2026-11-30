@@ -1,0 +1,53 @@
+name: Compare Kitten formats on the same host
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths: ['.github/workflows/kitten-comparison.yml', 'scripts/verify-kitten-weights.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  same-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HUB_DISABLE_XET: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Load the pinned assets before inference
+        run: |
+          set -euo pipefail
+          mkdir -p qa-kitten
+          lscpu > qa-kitten/cpu.txt
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
+          pip install kittenml==0.9.8 transformers==4.57.1
+          pip freeze > qa-kitten/python-dependencies.txt
+          for model in packed full; do
+            python scripts/neural-pilot.py "kitten-$model" "$RUNNER_TEMP/kitten" \
+              --source "$RUNNER_TEMP" --output "qa-kitten/$model" --fetch
+          done
+      - name: Compare the unpacked weights and synthesize the same Spanish segments
+        run: |
+          set -euo pipefail
+          python scripts/verify-kitten-weights.py "$RUNNER_TEMP/kitten" | tee qa-kitten/tensor-comparison.json
+          for model in packed full; do
+            timeout 900 python scripts/neural-pilot.py "kitten-$model" "$RUNNER_TEMP/kitten" \
+              --source "$RUNNER_TEMP" --output "qa-kitten/$model" 2>&1 | tee "qa-kitten/$model/synthesis.log"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          packed, full = (json.loads(Path(f'qa-kitten/{name}/measurement.json').read_text()) for name in ('packed', 'full'))
+          assert packed['corpus_sha256'] == full['corpus_sha256'] and packed['threads'] == full['threads']
+          print('same_waveform_sha256=' + str(packed['wav_sha256'] == full['wav_sha256']))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kitten-same-host-evidence
+          path: qa-kitten/
