@@ -215,7 +215,7 @@ class EditorialUiTest {
    listOf("Predeterminada · PocketTTS","Voz predeterminada","Kokoro","default-voice"),
    listOf("Narración · Neutra","Perfil de narración","Literaria","profile"),
    listOf("PocketTTS · Original · 4 hilos","Hilos de PocketTTS","Equilibrado","threads"),
-   listOf("Conversión · Compatible","Modo de conversión","Elenco contextual","modes"),
+   listOf("Conversión · Alta calidad","Modo de conversión","Máxima calidad","modes"),
    listOf("Diccionario de pronunciación","Diccionario de pronunciación","Reglas para toda la biblioteca","dictionary"),
    listOf("Velocidad","Velocidad de reproducción","1,25×","speed"),
    listOf("Importar WAV para PocketTTS","Referencia autorizada","Tengo autorización","reference"),
@@ -484,13 +484,14 @@ class EditorialUiTest {
  }
  private fun openBook(title:String) {
   await { root ->
-   val node=views(root).filterIsInstance<TextView>().firstOrNull { it.text.toString()==title && it.isShown }
-   var parent=node?.parent
-   while(parent is View) {
-    if(parent.isClickable) return@await parent.performClick()
-    parent=parent.parent
+   views(root).filterIsInstance<TextView>().filter { it.text.toString()==title && it.isShown }.any { node ->
+    var parent=node.parent
+    while(parent is View) {
+     if(parent.isClickable && parent.performClick()) return@any true
+     parent=parent.parent
+    }
+    false
    }
-   false
   }
  }
  private fun click(title:String) {

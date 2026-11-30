@@ -4,9 +4,9 @@ import java.text.Normalizer
 import java.util.Locale
 
 internal enum class ConversionMode(val label:String,val summary:String) {
- COMPATIBLE("Compatible","Usa la segmentación y la voz de las conversiones existentes."),
- CONTINUOUS("Narración contextual","Conserva juntas las frases relacionadas y ajusta el ritmo en diálogos con indicios explícitos."),
- CAST("Elenco contextual","Separa las intervenciones detectadas y aplica las voces asignadas a los personajes.");
+ COMPATIBLE("Optimizado","Usa la segmentación compatible con una sola voz."),
+ CONTINUOUS("Alta calidad","Mantiene un narrador y adapta el ritmo en diálogos con indicios explícitos."),
+ CAST("Máxima calidad","Separa las intervenciones detectadas y aplica el reparto asignado con Kokoro o Supertonic.");
 
  companion object {
   fun read(value:String?)=entries.firstOrNull { it.name==value } ?: COMPATIBLE

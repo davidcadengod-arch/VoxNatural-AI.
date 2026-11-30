@@ -1480,7 +1480,7 @@ class MainActivity : Activity() {
  private fun currentNarration()=NarrationProfile.read(prefs.getString("narrationProfile",null))
  private fun currentPocketMode()=PocketMode.read(prefs.getString("pocketMode",null))
 
- private fun currentConversionMode()=ConversionMode.read(prefs.getString("conversionMode",null))
+ private fun currentConversionMode()=ConversionMode.read(prefs.getString("conversionMode",ConversionMode.CONTINUOUS.name))
 
  private fun chooseConversionMode(current:ConversionMode,onSelection:(ConversionMode)->Unit) {
   editorialChoices("Modo de conversión",ConversionMode.entries.map { "${it.label}\n${it.summary}" },current.ordinal) {
