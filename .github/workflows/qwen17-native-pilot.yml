@@ -103,7 +103,9 @@ jobs:
           mkdir -p qa-qwen17-android
           # Use the NDK's ARM target ISA instead of probing the x86 build host.
           sed -i 's/ -march=native//' "$source_dir/CMakeLists.txt"
-          git -C "$source_dir" diff -- CMakeLists.txt > qa-qwen17-android/cross-build.patch
+          # Android's JavaVM C++ wrapper takes JNIEnv** instead of void**.
+          sed -i 's/void\* attached_env = nullptr;/JNIEnv* attached_env = nullptr;/' "$source_dir/src/qwen3_tts_jni.cpp"
+          git -C "$source_dir" diff -- CMakeLists.txt src/qwen3_tts_jni.cpp > qa-qwen17-android/cross-build.patch
           cmake -S "$source_dir" -B "$source_dir/android" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-35 -DANDROID_STL=c++_static \
