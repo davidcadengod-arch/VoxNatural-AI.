@@ -1,0 +1,117 @@
+name: Experimental Qwen3-TTS 1.7B native GGUF
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths: ['.github/workflows/qwen17-native-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SOURCE_REVISION: 16bb5afcd06311031c72a8488f8d59660dc2fb46
+  MODEL_REVISION: b7ee2e8c7459c3bea99da23e3d178125a7d1713c
+jobs:
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - name: Build the pinned native CPU runtime
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qwen-native"
+          git init -q "$source_dir"
+          git -C "$source_dir" fetch --depth 1 https://github.com/Danmoreng/qwen3-tts.cpp.git "$SOURCE_REVISION"
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          git -C "$source_dir" submodule update --init --recursive
+          mkdir -p qa-qwen17
+          git -C "$source_dir" rev-parse HEAD > qa-qwen17/revisions.txt
+          git -C "$source_dir" submodule status --recursive >> qa-qwen17/revisions.txt
+          sha256sum "$source_dir/LICENSE" "$source_dir/ggml/LICENSE" > qa-qwen17/licenses.sha256
+          lscpu > qa-qwen17/cpu.txt
+          cmake -S "$source_dir" -B "$source_dir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DQWEN3_TTS_TIMING=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
+          cmake --build "$source_dir/build" -j 4 --target qwen3-tts-cli 2>&1 | tee qa-qwen17/build.log
+      - name: Verify the two talkers and their shared BF16 vocoder
+        run: |
+          set -euo pipefail
+          models="$RUNNER_TEMP/qwen-gguf"
+          mkdir -p "$models"
+          cat > qa-qwen17/inputs.sha256 <<'SUMS'
+          cab2cff67a0a557310febe558dc83076b28ed790e491867eb2751759f4cd89fa  qwen-talker-1.7b-customvoice-Q8_0.gguf
+          dd5d70d3f7d09ffc707f4c25eabb1773e0f1f568e02c17ca72a08592334c276c  qwen-talker-1.7b-customvoice-BF16.gguf
+          cc04d7352ff4cb339435cdccf59cf38e6e92f3cf789bc94a6a1b467093bafa18  qwen-tokenizer-12hz-BF16.gguf
+          SUMS
+          while read -r checksum name; do
+            curl -fL --silent --show-error --retry 3 \
+              "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/$MODEL_REVISION/$name" -o "$models/$name"
+          done < qa-qwen17/inputs.sha256
+          (cd "$models" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-qwen17/inputs.sha256") \
+            | tee qa-qwen17/input-verification.txt
+          wc -c "$models"/*.gguf > qa-qwen17/input-bytes.txt
+          # This is the common vocoder filename for CLI model discovery. Keep a single copy.
+          ln -s qwen-tokenizer-12hz-BF16.gguf "$models/qwen-tokenizer-12hz.gguf"
+      - name: Synthesize the same Spanish text and speaker for each precision
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          cli="$RUNNER_TEMP/qwen-native/build/qwen3-tts-cli"
+          models="$RUNNER_TEMP/qwen-gguf"
+          printf '%s\n' 'El tren se detuvo antes de llegar al pueblo. Afuera, la neblina cubría los árboles más bajos.' > qa-qwen17/text.txt
+          for configuration in 'Q8_0 W8D' 'BF16 B1V'; do
+            read -r precision code <<< "$configuration"
+            timeout 720 /usr/bin/time -v -o "qa-qwen17/$code.resources" "$cli" \
+              -m "$models" --model-name "qwen-talker-1.7b-customvoice-$precision.gguf" \
+              --speaker ryan --language es --threads 2 --seed 724 --max-tokens 512 \
+              --text "$(cat qa-qwen17/text.txt)" --output "qa-qwen17/$code.wav" \
+              2>&1 | tee "qa-qwen17/$code.log"
+            python3 - "qa-qwen17/$code.wav" <<'PY'
+          import array
+          import statistics
+          import sys
+          import wave
+          with wave.open(sys.argv[1], 'rb') as recording:
+              assert recording.getsampwidth() == 2 and recording.getnchannels() == 1
+              assert recording.getnframes() > recording.getframerate()
+              pcm = array.array('h', recording.readframes(recording.getnframes()))
+              assert statistics.pstdev(pcm) > 98
+              print(sys.argv[1], recording.getnframes() / recording.getframerate())
+          PY
+          done
+          (cd qa-qwen17 && sha256sum B1V.wav W8D.wav) > qa-qwen17/WAV.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qwen17-linux-arm64-evidence
+          path: qa-qwen17/
+
+  android-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Cross-compile the CPU CLI and JNI targets for Android 15
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qwen-native"
+          git init -q "$source_dir"
+          git -C "$source_dir" fetch --depth 1 https://github.com/Danmoreng/qwen3-tts.cpp.git "$SOURCE_REVISION"
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          git -C "$source_dir" submodule update --init --recursive
+          sdkmanager 'ndk;27.2.12479018'
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          mkdir -p qa-qwen17-android
+          cmake -S "$source_dir" -B "$source_dir/android" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-35 -DANDROID_STL=c++_static \
+            -DQWEN3_TTS_BUILD_SHARED=ON -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF 2>&1 | tee qa-qwen17-android/configure.log
+          cmake --build "$source_dir/android" -j 4 --target qwen3-tts-cli qwen3_tts_jni \
+            2>&1 | tee qa-qwen17-android/build.log
+          cd "$source_dir/android"
+          readelf -h -d qwen3-tts-cli > "$GITHUB_WORKSPACE/qa-qwen17-android/cli-elf.txt"
+          readelf -h -d libqwen3_tts_jni.so > "$GITHUB_WORKSPACE/qa-qwen17-android/jni-elf.txt"
+          grep -q AArch64 "$GITHUB_WORKSPACE/qa-qwen17-android/jni-elf.txt"
+          sha256sum qwen3-tts-cli libqwen3_tts_jni.so > "$GITHUB_WORKSPACE/qa-qwen17-android/ELF.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qwen17-android-arm64-build-evidence
+          path: qa-qwen17-android/
