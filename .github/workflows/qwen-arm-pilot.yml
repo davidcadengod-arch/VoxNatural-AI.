@@ -41,6 +41,8 @@ jobs:
             -o "$GITHUB_WORKSPACE/qa-qwen/SHA256SUMS"
           (cd "$model_path" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-qwen/SHA256SUMS") \
             | tee "$GITHUB_WORKSPACE/qa-qwen/input-verification.txt"
+          # The manifest also expects an empty directory for optional cached embeddings.
+          mkdir -p "$model_path/assets/speaker_embeddings"
           compute-flow build native 2>&1 | tee "$GITHUB_WORKSPACE/qa-qwen/build.log"
       - name: Synthesize Spanish using only the provisioned model files
         run: |
