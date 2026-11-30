@@ -2,7 +2,12 @@ name: Experimental neural pilots (Android ARM64)
 on:
   push:
     branches: [codex/beta3-audit-qa]
-    paths: ['.github/workflows/neural-arm64.yml', 'scripts/zonos-android/**']
+    paths:
+      - '.github/workflows/neural-arm64.yml'
+      - 'scripts/zonos-android/**'
+      - 'app/src/zonos-lab/**'
+      - 'app/src/main/java/com/voxnatural/app/ZonosExperiment.kt'
+      - 'app/src/androidTest/java/com/voxnatural/app/ZonosPipelineAndroidTest.kt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -94,8 +99,9 @@ jobs:
           echo no | "$(dirname "$sdkmanager_path")/avdmanager" create avd --force --name zonos-qa --package "$image" --path "$avd_path"
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/zonos-qa.ini"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          "$ANDROID_HOME/emulator/emulator" -avd zonos-qa -no-window -no-audio -no-boot-anim \
-            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-arm64/emulator.log 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd zonos-qa -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > qa-arm64/emulator.log 2>&1 </dev/null &
           booted=false
           for attempt in $(seq 1 120); do
             if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
@@ -132,6 +138,30 @@ jobs:
                   assert float(np.std(pcm)) > 98
           PY
           (cd qa-arm64 && sha256sum zonos-*.wav) > qa-arm64/WAV.sha256
+      - name: Convert and export a book inside VoxNatural offline
+        run: |
+          set -euo pipefail
+          package=com.voxnatural.app.zonoslab
+          libraries=app/src/zonos-lab/jniLibs/arm64-v8a
+          mkdir -p "$libraries" app/libs qa-arm64/voxnatural
+          cp "$RUNNER_TEMP/zonos/servers/ggml/android/libzonos_pilot.so" "$libraries/"
+          curl -fL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-2.0.1.aar -o app/libs/sherpa.aar
+          echo 'a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7  app/libs/sherpa.aar' | sha256sum -c -
+          bash scripts/build-mp3.sh
+          gradle -PvoxPhonemizer=unam -PvoxZonosLab=true :app:assembleDebug :app:assembleDebugAndroidTest \
+            --no-daemon 2>&1 | tee qa-arm64/voxnatural/build.log
+          adb install --abi arm64-v8a -g app/build/outputs/apk/debug/*.apk
+          adb install -g app/build/outputs/apk/androidTest/debug/*.apk
+          adb shell run-as "$package" mkdir -p files/zonos-lab-v1
+          tar -C "$RUNNER_TEMP/zonos-models/gguf" -cf - backbone-ptq.gguf zac-keep2.gguf | \
+            adb shell -T run-as "$package" tar -xf - -C files/zonos-lab-v1
+          adb shell am instrument -w -e class com.voxnatural.app.ZonosPipelineAndroidTest \
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-arm64/voxnatural/test.txt
+          grep -E '^OK \(1 test\)' qa-arm64/voxnatural/test.txt
+          for f in audio-400.wav audio-400.mp3 SHA256SUMS installed.txt; do
+            adb exec-out run-as "$package" cat "files/qa-zonos-pipeline/$f" > "qa-arm64/voxnatural/$f"
+          done
+          (cd qa-arm64/voxnatural && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -3,10 +3,10 @@ import android.content.Context
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
-class NeuralVoice internal constructor(
+internal class NeuralVoice(
  context:Context, private val sid:Int, pocketMode:PocketMode=PocketMode.ORIGINAL,
  private val narration:NarrationProfile=NarrationProfile.NEUTRAL
-):AutoCloseable {
+):NeuralSynthesis {
  companion object {
   fun loadReference(context:Context):Pair<FloatArray,Int>{
    val custom=File(context.filesDir,"pocket-reference.wav")
@@ -63,8 +63,8 @@ class NeuralVoice internal constructor(
  fun generate(text:String,out:File,referenceAudio:FloatArray?=null,referenceSampleRate:Int=0) =
   generateSegment(text,out,referenceAudio,referenceSampleRate,sid,DeliveryCue.NEUTRAL)
 
- internal fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
-  speaker:Int,cue:DeliveryCue,retake:RetakeCadence=RetakeCadence.ORIGINAL) {
+ override fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
+  speaker:Int,cue:DeliveryCue,retake:RetakeCadence) {
   require(compatibleSpeaker(sid,speaker)) { "La voz asignada necesita el mismo motor que el narrador" }
   val speed=(narration.speed(text)*cue.rate*retake.rate).coerceIn(.88f,1.08f)
   val audio=if(pocket){val ref=if(referenceAudio!=null) Pair(referenceAudio,referenceSampleRate) else defaultReference;tts.generateWithConfig(text,GenerationConfig(referenceAudio=ref.first,referenceSampleRate=ref.second,speed=speed,numSteps=10))} else if(supertonic) tts.generateWithConfig(text,GenerationConfig(sid=speaker-200,speed=speed,numSteps=8,extra=mapOf("lang" to "es"))) else phonemizer.generate(tts,text,if(piper)0 else speaker,speed)

@@ -105,3 +105,17 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot
 extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_close(JNIEnv *, jclass, jlong handle) {
     delete reinterpret_cast<Session *>(handle);
 }
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_app_ZonosJni_load(
+        JNIEnv *env, jobject, jbyteArray backbone, jbyteArray decoder, jint threads) {
+    return Java_com_voxnatural_lab_zonos_ZonosPilot_load(env, nullptr, backbone, decoder, threads);
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_app_ZonosJni_synthesize(
+        JNIEnv *env, jobject, jlong handle, jbyteArray input, jbyteArray output) {
+    return Java_com_voxnatural_lab_zonos_ZonosPilot_synthesize(env, nullptr, handle, input, output);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_app_ZonosJni_close(JNIEnv *env, jobject, jlong handle) {
+    Java_com_voxnatural_lab_zonos_ZonosPilot_close(env, nullptr, handle);
+}

@@ -304,7 +304,7 @@ class ConvertService:Service(){
    count.writeText(chunks.size.toString())
    require(count.renameTo(File(parts,"progressive-count")))
    atomicText(File(folder,"parts-index-$sid"),parts.name)
-   var engine:NeuralVoice?=null
+   var engine:NeuralSynthesis?=null
    val remaining=remainingCharacters(chunks)
    try {
     progress(0,chunks.size)
@@ -318,7 +318,7 @@ class ConvertService:Service(){
       }
      }
      if(available) { progress(index+1,chunks.size,remainingCharacters=remaining[index+1]);continue }
-     val voice=engine ?: NeuralVoice(this,sid,mode,profile).also { engine=it }
+     val voice=engine ?: openNeuralVoice(this,sid,mode,profile).also { engine=it }
      val started=SystemClock.elapsedRealtime()
      val staged=File(parts,"$index.wav.tmp")
      try {
@@ -364,7 +364,7 @@ class ConvertService:Service(){
   val temporary=File.createTempFile("regeneration-",".wav",parts)
   try {
    report(ConversionStage.GENERATING,completed=0,total=1)
-   NeuralVoice(this,sid,settings.second,settings.first).use {
+   openNeuralVoice(this,sid,settings.second,settings.first).use {
     it.generateSegment(fragment.text,temporary,reference?.first,reference?.second ?: 0,fragment.speaker,fragment.cue,
      job.retake)
    }

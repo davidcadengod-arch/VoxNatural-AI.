@@ -45,10 +45,10 @@ internal class VoicePreview(context: Context, private val canPlay: () -> Boolean
      val folder = File(app.cacheDir,"voice-preview").apply { mkdirs() }
      val file = File.createTempFile("sample-",".wav",folder)
      target = file
-     NeuralVoice(app,narrator.id).use {
+     openNeuralVoice(app,narrator.id).use {
       main.post { if(token==generation) setState("Generando muestra") }
       if (token != generation) return@withLock
-      it.generate(Pronunciation(app).apply(sample), file)
+      it.generateSegment(Pronunciation(app).apply(sample),file,null,0,narrator.id,DeliveryCue.NEUTRAL)
      }
      if (token == generation) require(validNeuralWav(file)) { "Audio de muestra inválido" }
     }

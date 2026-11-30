@@ -1429,9 +1429,13 @@ class MainActivity : Activity() {
   }.show()
  }
 
- private fun defaultVoice()=narrator(prefs.getInt("defaultNarrator",DEFAULT_NARRATOR)) ?: narrators.first { it.id==DEFAULT_NARRATOR }
+ private fun defaultVoice(voices:List<Narrator> = availableNarrators(this)):Narrator {
+  val preferred=prefs.getInt("defaultNarrator",DEFAULT_NARRATOR)
+  return voices.firstOrNull { it.id==preferred } ?: voices.first { it.id==DEFAULT_NARRATOR }
+ }
  private fun chooseVoice(book: LibraryBook) {
-  var voice=defaultVoice()
+  val narrators=availableNarrators(this)
+  var voice=defaultVoice(narrators)
   val panel=column().apply { setPadding(dp(16),dp(8),dp(16),dp(12)) }
   label(panel,book.title,24)
   val confirmation=label(panel,"",15)
@@ -1439,7 +1443,8 @@ class MainActivity : Activity() {
   val group=RadioGroup(this).apply { orientation=RadioGroup.VERTICAL }
   panel.addView(group)
   fun update() {
-   confirmation.text="${voice.label} · ${conversionMode.label}\n${currentNarration().label} · ${if(voice.id==300) currentPocketMode().label else "Español"}\nSalida WAV y MP3\n" +
+   val delivery=when(voice.id) { 300 -> currentPocketMode().label; ZONOS_LAB_ID -> "Cadencia nativa"; else -> "Español" }
+   confirmation.text="${voice.label} · ${conversionMode.label}\n${currentNarration().label} · $delivery\nSalida WAV y MP3\n" +
     "Espacio libre: ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}"
   }
   actionButton(panel,"Modo de conversión") {
@@ -1573,7 +1578,7 @@ class MainActivity : Activity() {
   if(page!=Page.BOOK) showPage(Page.BOOK) else refreshContent()
  }
  private fun chooseRegeneration(book:LibraryBook) {
-  val eligible=neuralNarrators.filter { File(book.folder,"audio-${it.id}.wav").isFile &&
+  val eligible=availableNarrators(this).filter { it.id>=0 && File(book.folder,"audio-${it.id}.wav").isFile &&
    File(completedNeuralParts(book.folder,it.id),"chunks.json").isFile }
   if(eligible.isEmpty()) { toast("Completa una grabación para poder comparar sus fragmentos");return }
   editorialChoices("Grabación que quieres reparar",eligible.map { it.label }) { index ->
@@ -1583,6 +1588,7 @@ class MainActivity : Activity() {
    if(chunks==null) { toast("No se pudieron abrir los fragmentos");return@editorialChoices }
    editorialChoices("Regenerar fragmento",chunks.mapIndexed { n,text -> "${n+1}. $text" }) { fragment ->
     if(FragmentReview.at(parts,fragment).candidate.isFile) compareFragment(book,voice.id,fragment)
+    else if(voice.id==ZONOS_LAB_ID) startConversion(book,voice.id,fragment)
     else editorialChoices("Ritmo de la propuesta",RetakeCadence.entries.map { it.label },0) { cadence ->
      startConversion(book,voice.id,fragment,retake=RetakeCadence.entries[cadence])
     }
@@ -1625,7 +1631,7 @@ class MainActivity : Activity() {
  }
 
  private fun voicesPage() {
-  heading(root,"Voces","Explora siete voces neuronales disponibles sin conexión.")
+  heading(root,"Voces","Explora las voces neuronales disponibles sin conexión.")
   val sampleBox=section(root).apply { background=editorialGradient(navColor(),sand(),26f) }
   label(sampleBox,"Texto de muestra",23)
   val sample=EditText(this).apply {
@@ -1640,7 +1646,7 @@ class MainActivity : Activity() {
   val previewControls=row().also(sampleBox::addView)
   iconButton(previewControls,EditorialIcon.PAUSE,"Pausar muestra") { preview.pause() }
   iconButton(previewControls,EditorialIcon.STOP,"Detener muestra") { preview.stop("Muestra detenida") }
-  val groups=neuralNarrators.sortedBy { it.id!=300 }.groupBy(Narrator::engine)
+  val groups=availableNarrators(this).filter { it.id>=0 }.sortedBy { it.id!=300 }.groupBy(Narrator::engine)
   val twoColumns=resources.configuration.screenWidthDp>=780
   val lanes=if(twoColumns) {
    val track=row().apply { gravity=Gravity.TOP }.also(root::addView)
@@ -1902,6 +1908,7 @@ class MainActivity : Activity() {
   settingsSection().also { block ->
    label(block,"Voz y narración",23)
    actionButton(block,"Predeterminada · ${defaultVoice().label}") {
+    val narrators=availableNarrators(this)
     editorialBuilder().setTitle("Voz predeterminada")
      .setItems(narrators.map { it.label }.toTypedArray()) { _,index ->
       prefs.edit().putInt("defaultNarrator",narrators[index].id).apply();showPage(Page.SETTINGS)

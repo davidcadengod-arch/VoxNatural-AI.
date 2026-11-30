@@ -40,8 +40,14 @@ internal data class FragmentReview(val index:Int,val original:File,val candidate
  }
 }
 
-internal fun generationFingerprint(sid:Int,profile:NarrationProfile,mode:PocketMode,reference:Pair<FloatArray,Int>?):String =
- ConversionIdentity.key("voice=$sid:profile=${profile.name}:mode=${mode.name}:runtime=${if(USES_ESPEAK_DATA) 1 else 2}",reference)
+internal fun generationFingerprint(sid:Int,profile:NarrationProfile,mode:PocketMode,reference:Pair<FloatArray,Int>?):String {
+ val runtime=when {
+  sid==ZONOS_LAB_ID -> ZONOS_LAB_DIRECTORY
+  USES_ESPEAK_DATA -> "1"
+  else -> "2"
+ }
+ return ConversionIdentity.key("voice=$sid:profile=${profile.name}:mode=${mode.name}:runtime=$runtime",reference)
+}
 
 internal fun remapFragmentPosition(position:Int,start:Int,oldLength:Int,newLength:Int):Int = when {
  position<=start -> position

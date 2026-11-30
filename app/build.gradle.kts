@@ -3,19 +3,25 @@ val phonemizer = providers.gradleProperty("voxPhonemizer").orElse("legacy").get(
 require(phonemizer in setOf("legacy", "unam")) { "Unknown phonemizer: $phonemizer" }
 
 val sideBySide = providers.gradleProperty("voxSideBySide").map(String::toBoolean).orElse(false)
+val zonosLab = providers.gradleProperty("voxZonosLab").map(String::toBoolean).orElse(false).get()
+require(!zonosLab || phonemizer=="unam") { "The ARM64 laboratory build uses the UNAM runtime" }
 
 android {
  sourceSets.named("main") {
   java.srcDir("src/$phonemizer/java")
   assets.srcDir("src/$phonemizer/assets")
+  if(zonosLab) {
+   assets.srcDir("src/zonos-lab/assets")
+   jniLibs.srcDir("src/zonos-lab/jniLibs")
+  }
  }
  namespace = "com.voxnatural.app"
  compileSdk = 35
  androidResources { noCompress.addAll(listOf("onnx", "bin")) }
  defaultConfig {
-  applicationId = if (sideBySide.get()) "com.voxnatural.app.integral" else "com.voxnatural.app"
-  manifestPlaceholders["voxLabel"] = if (sideBySide.get()) "VoxNatural AI Integral" else "VoxNatural AI"
-  minSdk = 26
+  applicationId = when { zonosLab -> "com.voxnatural.app.zonoslab"; sideBySide.get() -> "com.voxnatural.app.integral"; else -> "com.voxnatural.app" }
+  manifestPlaceholders["voxLabel"] = when { zonosLab -> "VoxNatural AI · Laboratorio"; sideBySide.get() -> "VoxNatural AI Integral"; else -> "VoxNatural AI" }
+  minSdk = if(zonosLab) 35 else 26
   targetSdk = 35
   versionCode = 7
   versionName = "3.0-beta4"

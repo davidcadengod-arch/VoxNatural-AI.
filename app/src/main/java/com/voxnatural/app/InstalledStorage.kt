@@ -28,7 +28,7 @@ internal data class InstalledStorage(
 
 internal object StorageInventory {
  private val modelNames = setOf("kokoro","piper","pocket","supertonic")
- private val modelDir = Regex("(kokoro|piper|pocket|supertonic)-(?:unam-)?v[0-9]+(?:\\.staging)?")
+ private val modelDir = Regex("(kokoro|piper|pocket|supertonic|zonos-lab)-(?:unam-)?v[0-9]+(?:\\.staging)?")
 
  private fun apkFiles(context:Context) = with(context.applicationInfo) {
   (listOf(sourceDir) + splitSourceDirs.orEmpty()).map(::File).distinctBy { it.canonicalPath }

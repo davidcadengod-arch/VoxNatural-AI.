@@ -1,5 +1,6 @@
 package com.voxnatural.app
 
+import android.content.Context
 import java.io.File
 import java.util.Locale
 
@@ -19,7 +20,10 @@ internal val narrators = listOf(
 )
 internal const val DEFAULT_NARRATOR = 300
 internal val neuralNarrators get() = narrators.filter { it.id >= 0 }
-internal fun narrator(id: Int?) = narrators.find { it.id == id }
+private val zonosLabNarrator=Narrator(ZONOS_LAB_ID,"ZONOS3 Mini","ZONOS","Piloto en español · cadencia nativa")
+internal fun narrator(id: Int?) = if(id==ZONOS_LAB_ID) zonosLabNarrator else narrators.find { it.id == id }
+internal fun availableNarrators(context:Context):List<Narrator> =
+ if(ZonosExperiment.available(context)) neuralNarrators+zonosLabNarrator+narrators.last() else narrators
 
 internal data class BookAudio(val narratorId: Int?, val files: List<File>) {
  val playable get() = files.first()
