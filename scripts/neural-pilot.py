@@ -84,13 +84,16 @@ def fetch(case, models):
         add(repo, choose=lambda n: n in {"config.json", "LICENSE.md", weights, "speaker/model.safetensors"}
             or (n.startswith("lm/") and n.endswith((".json", ".txt"))))
         hub = HfApi().model_info(repo, revision=REPOS[repo]["revision"], files_metadata=True)
-        voices = {"voices/voices.json", "voices/es_spanish.npz", "voices/es_spanish.wav"}
+        voices = {"voices/voices.json", "voices/157_abuela_es.npz", "voices/157_abuela_es.wav"}
+        found = set()
         for entry in hub.siblings:
             if entry.rfilename in voices:
+                found.add(entry.rfilename)
                 item = {"path": entry.rfilename, "bytes": entry.size, "git_blob_id": entry.blob_id}
                 if entry.lfs:
                     item["hub_sha256"] = entry.lfs.sha256
                 REPOS[repo]["files"].append(item)
+        assert found == voices, voices - found
         add(repo, choose=lambda n: n in voices)
         codec = "ResembleAI/chatterbox-turbo"
         repository_cache = models / "hub" / ("models--" + codec.replace("/", "--"))
@@ -151,10 +154,30 @@ def setup(case, models, source, threads):
 
         return synthesize
     if case.startswith("chatterbox"):
-        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+        import chatterbox.mtl_tts as chatterbox
 
-        checkpoint = "v2" if case == "chatterbox" else "t3_es_mx_latam.safetensors"
-        runtime = ChatterboxMultilingualTTS.from_local(models, "cpu", t3_model=checkpoint)
+        checkpoint = "v2"
+        if case == "chatterbox-latam":
+            checkpoint = "t3_es_mx_latam.safetensors"
+            original_class = chatterbox.S3Gen
+
+            class V3Codec(original_class):
+                def load_state_dict(self, state_dict, *args, **kwargs):
+                    # V3 serializes the trained tensors without the deterministic
+                    # log-mel frontend buffers. Keep strict checking for all model weights.
+                    buffers = {"tokenizer._mel_filters", "tokenizer.window"}
+                    current = self.state_dict()
+                    populated = dict(state_dict)
+                    for key in buffers - state_dict.keys():
+                        populated[key] = current[key]
+                    return super().load_state_dict(populated, *args, **kwargs)
+
+            chatterbox.S3Gen = V3Codec
+        try:
+            runtime = chatterbox.ChatterboxMultilingualTTS.from_local(models, "cpu", t3_model=checkpoint)
+        finally:
+            if case == "chatterbox-latam":
+                chatterbox.S3Gen = original_class
         return lambda text: (runtime.generate(text, language_id="es").squeeze().cpu().numpy(), runtime.sr)
     if case == "voxcpm":
         from voxcpm import VoxCPM

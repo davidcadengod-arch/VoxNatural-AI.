@@ -1,7 +1,7 @@
 name: Experimental neural pilots (CPU)
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [codex/beta3-audit-qa]
     paths:
       - '.github/workflows/neural-pilots.yml'
       - 'scripts/neural-pilot.py'
