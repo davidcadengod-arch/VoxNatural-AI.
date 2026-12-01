@@ -47,7 +47,7 @@ def provision(directory):
     return {'repository': REPO, 'revision': REVISION, 'inputs': manifest}
 
 
-def synthesize(directory, precision, output):
+def synthesize(directory, precision, output, seed):
     # Based on the pinned MIT-licensed inference example by Vladislav Bronzov,
     # Xenova and Resemble AI. The pilot keeps the supplied voice and watermark.
     import librosa
@@ -92,13 +92,20 @@ def synthesize(directory, precision, output):
     past = {key: np.zeros((1, 16, 0, 64), dtype=dtype(key)) for key in keys}
     tokens = [START]
     first_token = None
+    random = np.random.default_rng(seed) if seed is not None else None
     for index in range(224):
         logits, *cached = language.run(None, {'inputs_embeds': hidden.astype(dtype('inputs_embeds'), copy=False),
                                              'attention_mask': mask, **past})
         scores = logits[0, -1].copy()
         penalized = scores[tokens]
         scores[tokens] = np.where(penalized < 0, penalized * 1.2, penalized / 1.2)
-        next_token = int(scores.argmax())
+        if random is None:
+            next_token = int(scores.argmax())
+        else:
+            top = np.argpartition(scores, -40)[-40:]
+            logits = scores[top].astype(np.float64) / 0.85
+            probabilities = np.exp(logits - logits.max())
+            next_token = int(random.choice(top, p=probabilities / probabilities.sum()))
         if first_token is None:
             first_token = time.monotonic()
         if next_token == STOP:
@@ -108,7 +115,7 @@ def synthesize(directory, precision, output):
         mask = np.concatenate((mask, np.ones((1, 1), dtype=np.int64)), axis=1)
         past = dict(zip(keys, cached, strict=True))
     else:
-        raise ValueError('The model did not reach an end-of-speech token within 224 steps')
+        raise ValueError(f'The model did not reach end-of-speech in 224 steps ({len(set(tokens))} distinct codes)')
     generated = time.monotonic()
     words = np.concatenate((prompt, np.asarray([tokens[1:]], dtype=np.int64)), axis=1)
     wav = decoder.run(None, {'speech_tokens': words, 'speaker_embeddings': speaker, 'speaker_features': features})[0].squeeze()
@@ -117,7 +124,7 @@ def synthesize(directory, precision, output):
     if wav.ndim != 1 or wav.size <= RATE or not np.isfinite(wav).all() or float(wav.std()) <= 0.003:
         raise ValueError('The model did not produce a valid waveform')
     sf.write(output, wav, RATE, subtype='PCM_16')
-    return {'precision': precision, 'load_seconds': loaded-start, 'first_speech_token_seconds': first_token-loaded,
+    return {'precision': precision, 'seed': seed, 'load_seconds': loaded-start, 'first_speech_token_seconds': first_token-loaded,
             'generate_seconds': generated-loaded, 'decode_seconds': decoded-generated, 'audio_seconds': wav.size/RATE,
             'rtf': (decoded-loaded)/(wav.size/RATE), 'maximum_rss_kib': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             'wav_sha256': sha256(output), 'reference_sha256': sha256(reference), 'watermarked': True}
@@ -128,9 +135,15 @@ if __name__ == '__main__':
     parser.add_argument('directory', type=Path)
     parser.add_argument('--precision', choices=LANGUAGE_GRAPHS)
     parser.add_argument('--wav', type=Path)
+    parser.add_argument('--seed', type=int)
+    parser.add_argument('--metrics', type=Path)
     options = parser.parse_args()
     if options.precision:
-        result = synthesize(options.directory, options.precision, options.wav)
+        result = synthesize(options.directory, options.precision, options.wav, options.seed)
     else:
         result = provision(options.directory)
-    print(json.dumps(result, indent=2))
+    report = json.dumps(result, indent=2) + '\n'
+    if options.metrics:
+        options.metrics.write_text(report)
+    else:
+        print(report, end='')
