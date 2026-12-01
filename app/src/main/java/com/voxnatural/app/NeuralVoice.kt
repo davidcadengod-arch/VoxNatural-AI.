@@ -4,6 +4,10 @@ import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
 internal const val DIRECT_ASSET_LAB_PACKAGE="com.voxnatural.app.assetlab"
+internal const val INTEGRAL_PACKAGE="com.voxnatural.app.integral"
+
+internal fun preferBundledModel(packageName:String,extractionReady:Boolean):Boolean = !USES_ESPEAK_DATA &&
+ (packageName==DIRECT_ASSET_LAB_PACKAGE || (packageName==INTEGRAL_PACKAGE && !extractionReady))
 
 internal class NeuralVoice(
  context:Context, private val sid:Int, pocketMode:PocketMode=PocketMode.ORIGINAL,
@@ -25,7 +29,7 @@ internal class NeuralVoice(
  private val usesExternalPhonemes=!USES_ESPEAK_DATA && (piper || (!pocket && !supertonic))
  private val suffix=when{usesExternalPhonemes->"-unam-v1";pocket->"-v2";else->"-v1"}
  private val dir=File(context.filesDir,asset+suffix)
- private val directAssets=!USES_ESPEAK_DATA && context.packageName==DIRECT_ASSET_LAB_PACKAGE
+ private val directAssets=preferBundledModel(context.packageName,File(dir,"ready").isFile)
  private fun modelPath(name:String)=if(directAssets) "$asset/$name" else File(dir,name).path
  private val phonemizer by lazy { ModelPhonemizer {
   if(directAssets) appContext.assets.open(modelPath("tokens.txt")).bufferedReader()
