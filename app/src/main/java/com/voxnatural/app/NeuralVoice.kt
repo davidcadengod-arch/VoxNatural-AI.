@@ -3,6 +3,8 @@ import android.content.Context
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
+internal const val DIRECT_ASSET_LAB_PACKAGE="com.voxnatural.app.assetlab"
+
 internal class NeuralVoice(
  context:Context, private val sid:Int, pocketMode:PocketMode=PocketMode.ORIGINAL,
  private val narration:NarrationProfile=NarrationProfile.NEUTRAL
@@ -23,12 +25,17 @@ internal class NeuralVoice(
  private val usesExternalPhonemes=!USES_ESPEAK_DATA && (piper || (!pocket && !supertonic))
  private val suffix=when{usesExternalPhonemes->"-unam-v1";pocket->"-v2";else->"-v1"}
  private val dir=File(context.filesDir,asset+suffix)
- private val phonemizer by lazy { ModelPhonemizer(File(dir,"tokens.txt")) }
+ private val directAssets=!USES_ESPEAK_DATA && context.packageName==DIRECT_ASSET_LAB_PACKAGE
+ private fun modelPath(name:String)=if(directAssets) "$asset/$name" else File(dir,name).path
+ private val phonemizer by lazy { ModelPhonemizer {
+  if(directAssets) appContext.assets.open(modelPath("tokens.txt")).bufferedReader()
+  else File(dir,"tokens.txt").bufferedReader()
+ } }
  private val espeakDataDir get()=if(USES_ESPEAK_DATA)File(dir,"espeak-ng-data").path else ""
  private val tts:OfflineTts
  init {
   synchronized(NeuralVoice::class.java) {
-   if(!File(dir,"ready").isFile){
+   if(!directAssets && !File(dir,"ready").isFile){
     val staged=File(dir.parentFile,dir.name+".staging")
     check(staged.deleteRecursively()) { "No se pudo limpiar la instalación incompleta del motor" }
     // Only replace incomplete app-owned installations. A ready directory is immutable.
@@ -48,16 +55,16 @@ internal class NeuralVoice(
     } finally { staged.deleteRecursively() }
    }
   }
-  val config=if(pocket) OfflineTtsConfig(model=OfflineTtsModelConfig(pocket=OfflineTtsPocketModelConfig(lmFlow=File(dir,"lm_flow.int8.onnx").path,lmMain=File(dir,"lm_main.int8.onnx").path,encoder=File(dir,"encoder.onnx").path,decoder=File(dir,"decoder.int8.onnx").path,textConditioner=File(dir,"text_conditioner.onnx").path,vocabJson=File(dir,"vocab.json").path,tokenScoresJson=File(dir,"token_scores.json").path),numThreads=pocketMode.threads,provider="cpu"),maxNumSentences=1) else if(supertonic) OfflineTtsConfig(model=OfflineTtsModelConfig(supertonic=OfflineTtsSupertonicModelConfig(
-   durationPredictor=File(dir,"duration_predictor.int8.onnx").path,
-   textEncoder=File(dir,"text_encoder.int8.onnx").path,
-   vectorEstimator=File(dir,"vector_estimator.int8.onnx").path,
-   vocoder=File(dir,"vocoder.int8.onnx").path,
-   ttsJson=File(dir,"tts.json").path,
-   unicodeIndexer=File(dir,"unicode_indexer.bin").path,
-   voiceStyle=File(dir,"voice.bin").path),numThreads=4,provider="cpu"),maxNumSentences=1) else if(piper) OfflineTtsConfig(model=OfflineTtsModelConfig(vits=OfflineTtsVitsModelConfig(model=File(dir,"model.onnx").path,tokens=File(dir,"tokens.txt").path,dataDir=espeakDataDir),numThreads=4,provider="cpu"),maxNumSentences=1) else OfflineTtsConfig(model=OfflineTtsModelConfig(
-   kokoro=OfflineTtsKokoroModelConfig(model=File(dir,"model.onnx").path,voices=File(dir,"voices.bin").path,tokens=File(dir,"tokens.txt").path,dataDir=espeakDataDir,lang="es"),numThreads=4,provider="cpu"),maxNumSentences=1)
-  tts=OfflineTts(config=config)
+  val config=if(pocket) OfflineTtsConfig(model=OfflineTtsModelConfig(pocket=OfflineTtsPocketModelConfig(lmFlow=modelPath("lm_flow.int8.onnx"),lmMain=modelPath("lm_main.int8.onnx"),encoder=modelPath("encoder.onnx"),decoder=modelPath("decoder.int8.onnx"),textConditioner=modelPath("text_conditioner.onnx"),vocabJson=modelPath("vocab.json"),tokenScoresJson=modelPath("token_scores.json")),numThreads=pocketMode.threads,provider="cpu"),maxNumSentences=1) else if(supertonic) OfflineTtsConfig(model=OfflineTtsModelConfig(supertonic=OfflineTtsSupertonicModelConfig(
+   durationPredictor=modelPath("duration_predictor.int8.onnx"),
+   textEncoder=modelPath("text_encoder.int8.onnx"),
+   vectorEstimator=modelPath("vector_estimator.int8.onnx"),
+   vocoder=modelPath("vocoder.int8.onnx"),
+   ttsJson=modelPath("tts.json"),
+   unicodeIndexer=modelPath("unicode_indexer.bin"),
+   voiceStyle=modelPath("voice.bin")),numThreads=4,provider="cpu"),maxNumSentences=1) else if(piper) OfflineTtsConfig(model=OfflineTtsModelConfig(vits=OfflineTtsVitsModelConfig(model=modelPath("model.onnx"),tokens=modelPath("tokens.txt"),dataDir=espeakDataDir),numThreads=4,provider="cpu"),maxNumSentences=1) else OfflineTtsConfig(model=OfflineTtsModelConfig(
+   kokoro=OfflineTtsKokoroModelConfig(model=modelPath("model.onnx"),voices=modelPath("voices.bin"),tokens=modelPath("tokens.txt"),dataDir=espeakDataDir,lang="es"),numThreads=4,provider="cpu"),maxNumSentences=1)
+  tts=OfflineTts(assetManager=appContext.assets.takeIf { directAssets },config=config)
   if(!pocket && !piper && (if(supertonic)sid-200 else sid) !in 0 until tts.numSpeakers()){tts.release();error("Voz no disponible en el modelo")}
  }
  fun generate(text:String,out:File,referenceAudio:FloatArray?=null,referenceSampleRate:Int=0) =

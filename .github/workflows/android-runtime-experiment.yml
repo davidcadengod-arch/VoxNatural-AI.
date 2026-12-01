@@ -6,8 +6,16 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      asset_lab:
+        description: Test loading the four motors directly from the APK in a separate installation
+        type: boolean
+        default: false
 permissions:
   contents: read
+env:
+  VOX_ASSET_LAB: ${{ inputs.asset_lab && 'true' || 'false' }}
+  VOX_PACKAGE: ${{ inputs.asset_lab && 'com.voxnatural.app.assetlab' || 'com.voxnatural.app.integral' }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -102,10 +110,10 @@ jobs:
           path: app/build/outputs/apk/androidTest/debug/*.apk
       - name: Build separate-installation APK
         run: |
-          gradle -PvoxPhonemizer=unam -PvoxSideBySide=true :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          gradle -PvoxPhonemizer=unam -PvoxSideBySide=true -PvoxAssetLab="$VOX_ASSET_LAB" :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='com.voxnatural.app.integral'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -F "package: name='$VOX_PACKAGE'"
           python3 scripts/verify-apk.py "$apk" --phonemizer unam
           mkdir -p standalone
           cp "$apk" standalone/VoxNatural-Pruebas.apk
@@ -127,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [navigation, synthesis]
+        suite: ${{ fromJSON(inputs.asset_lab && '["synthesis"]' || '["navigation", "synthesis"]') }}
     runs-on: ubuntu-latest
     needs: build
     timeout-minutes: 30
@@ -250,10 +258,10 @@ jobs:
       - name: Verify synthesis and document handling offline
         if: matrix.suite == 'synthesis' && steps.emulator.outputs.ready == 'true'
         run: |
+          package="$VOX_PACKAGE"
           adb shell am instrument -w -e class com.voxnatural.app.OfflineAndroidTest \
-            com.voxnatural.app.integral.test/androidx.test.runner.AndroidJUnitRunner | tee qa-device/synthesis.txt
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/synthesis.txt
           grep -E '^OK \(' qa-device/synthesis.txt
-          package=com.voxnatural.app.integral
           adb shell am instrument -w -e class com.voxnatural.app.ConversionQueueAndroidTest \
             "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/queue-test.txt
           grep -E '^OK \(' qa-device/queue-test.txt
@@ -272,7 +280,7 @@ jobs:
         run: |
           mkdir qa-device/fragment-review
           for file in original.wav proposal.wav SHA256SUMS; do
-            adb exec-out run-as com.voxnatural.app.integral cat "files/qa-fragment-review/$file" > "qa-device/fragment-review/$file"
+            adb exec-out run-as "$VOX_PACKAGE" cat "files/qa-fragment-review/$file" > "qa-device/fragment-review/$file"
           done
           (cd qa-device/fragment-review && sha256sum --check SHA256SUMS)
 

@@ -192,7 +192,8 @@ class InstalledStorageTest {
   val inventory=StorageInventory.read(context)
   assertTrue(inventory.apk>0)
   assertTrue(inventory.embeddedModels>0)
-  assertTrue(inventory.extractedModels>0)
+  if(context.packageName==DIRECT_ASSET_LAB_PACKAGE) assertEquals(0L,inventory.extractedModels)
+  else assertTrue(inventory.extractedModels>0)
   assertTrue(inventory.required in 1..MAX_INSTALLED_BYTES)
   File(context.filesDir,"qa-storage.txt").writeText(inventory.evidence())
  }

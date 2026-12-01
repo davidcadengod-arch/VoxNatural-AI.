@@ -2,15 +2,15 @@ package com.voxnatural.app
 
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
-import java.io.File
+import java.io.BufferedReader
 import java.text.BreakIterator
 import java.text.Normalizer
 import java.util.Locale
 
 internal const val USES_ESPEAK_DATA = false
 
-internal class ModelPhonemizer(tokens: File) {
- private val vocabulary = tokens.useLines { lines ->
+internal class ModelPhonemizer(tokens: ()->BufferedReader) {
+ private val vocabulary = tokens().useLines { lines ->
   lines.map { it.substringBeforeLast(' ') }.toSet()
  }
  private val spanish = Locale.forLanguageTag("es-MX")
