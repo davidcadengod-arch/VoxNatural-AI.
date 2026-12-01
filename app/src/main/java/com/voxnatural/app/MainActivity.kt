@@ -2,6 +2,7 @@ package com.voxnatural.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import android.text.TextWatcher
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.Window
 import android.widget.*
 import androidx.core.view.ViewCompat
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -63,6 +65,7 @@ class MainActivity : Activity() {
  }
  private val shelves by lazy { EditorialShelves(prefs) }
  private val tabs = mutableMapOf<Page, Pair<LinearLayout,TextView>>()
+ private var activeReader:Dialog?=null
  private var appearance = "contemporary"
  private var darkTheme = false
  private lateinit var root: LinearLayout
@@ -251,6 +254,8 @@ class MainActivity : Activity() {
   super.onStop()
  }
  override fun onDestroy() {
+  activeReader?.dismiss()
+  activeReader=null
   covers.close()
   work.shutdown()
   super.onDestroy()
@@ -2141,12 +2146,47 @@ class MainActivity : Activity() {
   private const val PREVIEW_TEXT="La mañana llegó lentamente. —¿Qué encontraremos al otro lado? —preguntó Ana. Hizo una pausa y sonrió."
  }
 
+ private fun readerDialog(book:File,panel:LinearLayout):Dialog {
+  val theme=if(darkTheme) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar
+  val dialog=Dialog(this,theme)
+  dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+  dialog.setContentView(panel)
+  val heading=row().apply { background=rounded(sand(),16f,palette.border) }
+  panel.addView(heading)
+  iconButton(heading,EditorialIcon.BACK,"Cerrar lector") { dialog.dismiss() }
+  val title=libraryBook(book)?.title ?: File(book,"name").readText()
+  label(heading,title,21).apply {
+   layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(12) }
+   maxLines=2
+   ellipsize=TextUtils.TruncateAt.END
+   ViewCompat.setAccessibilityHeading(this,true)
+  }
+  return dialog
+ }
+
+ private fun Dialog.presentReader(panel:LinearLayout,onClose:()->Unit={}) {
+  setOnDismissListener {
+   if(activeReader===this) activeReader=null
+   onClose()
+   if(!isFinishing && !isDestroyed && !isChangingConfigurations) refreshContent()
+  }
+  show()
+  activeReader=this
+  window?.setLayout(-1,-1)
+  window?.applyBookInsets(panel,darkTheme)
+ }
+
  private fun readPdf(f:File){
+  var opened:android.graphics.pdf.PdfRenderer?=null
   try{
-   val renderer=android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(File(f,"original"),android.os.ParcelFileDescriptor.MODE_READ_ONLY))
+   val descriptor=android.os.ParcelFileDescriptor.open(File(f,"original"),android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+   val renderer=try { android.graphics.pdf.PdfRenderer(descriptor) }
+    catch(error:Exception) { descriptor.close();throw error }
+   opened=renderer
    val prefs=this.prefs;var page=prefs.getInt("read:"+f.name,0).coerceIn(0,renderer.pageCount-1)
    var dual=false
-   val panel=LinearLayout(this).apply{orientation=1;setBackgroundColor(paper())}
+   val panel=column().apply{setBackgroundColor(paper());setPadding(dp(16),dp(8),dp(16),dp(8))}
+   val dialog=readerDialog(f,panel)
    val stats=label(panel,"",16)
    val spread=LinearLayout(this).apply{orientation=0};panel.addView(spread,LinearLayout.LayoutParams(-1,0,1f))
    val images=List(2){ImageView(this).apply{adjustViewBounds=true;scaleType=ImageView.ScaleType.FIT_CENTER;spread.addView(this,LinearLayout.LayoutParams(0,-1,1f))}}
@@ -2156,14 +2196,20 @@ class MainActivity : Activity() {
     }
     stats.text="Página ${page+1} de ${renderer.pageCount}";prefs.edit().putInt("read:"+f.name,page).putInt("pages:"+f.name,renderer.pageCount).apply()
    }
-   val controls=LinearLayout(this).apply{orientation=0};panel.addView(controls)
-   button(controls,"Anterior"){page=(page-if(dual)2 else 1).coerceAtLeast(0);update()}
-   button(controls,"Siguiente"){page=(page+if(dual)2 else 1).coerceAtMost(renderer.pageCount-1);update()}
-   button(panel,"Una / dos páginas"){dual=!dual;update()}
-   button(panel,"Guardar marcador"){prefs.edit().putInt("mark:"+f.name,page).apply();toast("Marcador guardado")}
-   button(panel,"Ir al marcador"){page=prefs.getInt("mark:"+f.name,page).coerceIn(0,renderer.pageCount-1);update()}
-   val dialog=android.app.Dialog(this);dialog.setContentView(panel);dialog.setOnDismissListener{renderer.close();render()};update();dialog.show();dialog.window?.setLayout(-1,-1)
-  }catch(e:Exception){toast(e.message?:"No se pudo abrir PDF")}
+   val controls=row().also(panel::addView)
+   actionButton(controls,"Anterior"){page=(page-if(dual)2 else 1).coerceAtLeast(0);update()}
+   actionButton(controls,"Siguiente",filled=true){page=(page+if(dual)2 else 1).coerceAtMost(renderer.pageCount-1);update()}
+   val tools=row().also(panel::addView)
+   actionButton(tools,"Vista"){dual=!dual;update()}
+   actionButton(tools,"Marcador") {
+    editorialChoices("Marcador de lectura",listOf("Guardar posición","Ir al marcador")) { choice ->
+     if(choice==0) {prefs.edit().putInt("mark:"+f.name,page).apply();toast("Marcador guardado")}
+     else {page=prefs.getInt("mark:"+f.name,page).coerceIn(0,renderer.pageCount-1);update()}
+    }
+   }
+   update()
+   dialog.presentReader(panel,renderer::close)
+  }catch(e:Exception){opened?.close();toast(e.message?:"No se pudo abrir PDF")}
  }
  private fun readingProgress(f:File):String {
   val total=File(f,"text").length()
@@ -2181,6 +2227,7 @@ class MainActivity : Activity() {
    val prefs=this.prefs;var index=prefs.getInt("read:"+f.name,0).coerceIn(0,pages.lastIndex)
    var doublePage=false
    val panel=LinearLayout(this).apply{orientation=1;setBackgroundColor(paper());setPadding(dp(16),dp(12),dp(16),dp(12))}
+   val dialog=readerDialog(f,panel)
    val stats=label(panel,"",16)
    val bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=pages.size};panel.addView(bar)
    val spread=LinearLayout(this).apply{orientation=0};panel.addView(spread,LinearLayout.LayoutParams(-1,0,1f))
@@ -2233,7 +2280,7 @@ class MainActivity : Activity() {
     }.show()
    }
    update()
-   val dialog=android.app.Dialog(this);dialog.setContentView(panel);dialog.setOnDismissListener{refreshContent()};dialog.show();dialog.window?.setLayout(-1,-1)
+   dialog.presentReader(panel)
   }catch(e:Exception){toast(e.message?:"No se pudo abrir el libro")}
  }
 

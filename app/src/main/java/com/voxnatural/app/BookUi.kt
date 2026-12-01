@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.view.Window
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -47,16 +48,18 @@ internal fun View.rounded(color: Int, radius: Float, stroke: Int? = null) = Grad
  stroke?.let { setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), it) }
 }
 
-internal fun Activity.applyBookInsets(root: View, dark: Boolean) {
- WindowCompat.setDecorFitsSystemWindows(window, false)
+internal fun Activity.applyBookInsets(root: View, dark: Boolean) = window.applyBookInsets(root,dark)
+
+internal fun Window.applyBookInsets(root: View, dark: Boolean) {
+ WindowCompat.setDecorFitsSystemWindows(this, false)
  if (android.os.Build.VERSION.SDK_INT < 35) {
   @Suppress("DEPRECATION")
-  window.statusBarColor = Color.TRANSPARENT
+  statusBarColor = Color.TRANSPARENT
   @Suppress("DEPRECATION")
-  window.navigationBarColor = Color.TRANSPARENT
+  navigationBarColor = Color.TRANSPARENT
  }
- if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
- WindowInsetsControllerCompat(window, root).apply {
+ if (android.os.Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+ WindowInsetsControllerCompat(this, root).apply {
   isAppearanceLightStatusBars = !dark
   isAppearanceLightNavigationBars = !dark
  }

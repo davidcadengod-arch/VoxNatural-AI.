@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -102,7 +103,7 @@ class EditorialUiTest {
     capture("13-settings")
     captureSettingsDialogs("secondary",featured)
     finish()
-    captureBookDialogs(featured,list.first())
+    captureBookDialogs(featured,list.first(),list[4])
     finish()
    }
 
@@ -238,7 +239,7 @@ class EditorialUiTest {
   } finally { queue.remove(book.name) }
  }
 
- private fun captureBookDialogs(featured:File,other:File) {
+ private fun captureBookDialogs(featured:File,other:File,pdf:File) {
   prefs.edit().remove("lastAudioPath").remove("selectedBook").commit()
   launch()
   val title=requireNotNull(libraryBook(featured)).title
@@ -287,6 +288,7 @@ class EditorialUiTest {
    click("Volver a Biblioteca")
    openBook(requireNotNull(libraryBook(other)).title)
    click("Leer")
+   capture("secondary-text-reader")
    clickWindow("Vista")
    captureDialog("secondary-reader-view","Visualización","Tema del lector")
    clickWindow("Vista")
@@ -304,6 +306,14 @@ class EditorialUiTest {
    captureDialog("secondary-reader-note","Anotación","Guardar")
    clickWindow("Marcador")
    captureDialog("secondary-reader-bookmark","Marcador de lectura","Guardar posición")
+   instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+   click("Volver a Biblioteca")
+   openBook(requireNotNull(libraryBook(pdf)).title)
+   click("Leer")
+   clickWindow("Siguiente")
+   capture("secondary-pdf-reader")
+   clickWindow("Marcador")
+   captureDialog("secondary-pdf-bookmark","Marcador de lectura","Guardar posición")
   } finally { manuscript.writeText(before) }
  }
 
@@ -350,13 +360,30 @@ class EditorialUiTest {
   )
   return books.mapIndexed { index,(title,author) ->
    val folder=File(context.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }.also(created::add)
-   File(folder,"name").apply { writeText("$title.txt");setLastModified(stamp+index*2000L) }
+   val pdf=index==4
+   File(folder,"name").apply { writeText("$title.${if(pdf) "pdf" else "txt"}");setLastModified(stamp+index*2000L) }
    File(folder,"author").writeText(author)
    File(folder,"text").writeText("Capítulo I — El jardín\nLa noche llega al camino de los cedros. En el claro, las hojas guardan todavía el calor del día.\n")
    prefs.edit().putInt("pages:${folder.name}",72+index*8).apply()
+   if(pdf) samplePdf(File(folder,"original"),title)
    if(index==books.lastIndex) sampleArtwork(File(folder,"custom-cover.jpg"))
    folder
   }
+ }
+ private fun samplePdf(file:File,title:String) {
+  val document=PdfDocument()
+  try {
+   val heading=Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=32f;typeface=android.graphics.Typeface.SERIF }
+   val body=Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=18f }
+   for(number in 1..2) {
+    val page=document.startPage(PdfDocument.PageInfo.Builder(600,840,number).create())
+    page.canvas.drawText(title,54f,100f,heading)
+    page.canvas.drawText(if(number==1) "Capítulo primero" else "Capítulo segundo",54f,148f,body)
+    page.canvas.drawText("Al amanecer, las aves recorrieron el cauce del río.",54f,185f,body)
+    document.finishPage(page)
+   }
+   file.outputStream().use(document::writeTo)
+  } finally { document.close() }
  }
  private fun sampleArtwork(file:File) {
   val bmp=Bitmap.createBitmap(900,1280,Bitmap.Config.ARGB_8888)
