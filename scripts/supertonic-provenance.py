@@ -21,10 +21,11 @@ def compare(source_path, release_path):
     release = onnx.load(release_path, load_external_data=False).graph
     original = {tensor.name: tensor for tensor in source.initializer}
     packed = {tensor.name: tensor for tensor in release.initializer}
-    axes = {
-        node.input[0]: next((attribute.i for attribute in node.attribute if attribute.name == 'axis'), 1)
+    dequantizers = {
+        node.input[0]: node
         for node in release.node if node.op_type == 'DequantizeLinear' and len(node.input) >= 2
     }
+    matrix_weights = {node.input[1] for node in release.node if node.op_type == 'MatMulInteger' and len(node.input) >= 2}
     summary, matches, unresolved = Counter(), [], []
 
     for name, tensor in packed.items():
@@ -43,23 +44,27 @@ def compare(source_path, release_path):
             continue
         base = name.removesuffix('_quantized')
         source_weight = original.get(base)
-        scale = packed.get(base + '_scale')
-        zero = packed.get(base + '_zero_point')
-        if source_weight is None or scale is None or zero is None:
+        choice = dequantizers.get(name)
+        scale = packed.get(choice.input[1]) if choice is not None else packed.get(base + '_scale')
+        zero = (packed.get(choice.input[2]) if len(choice.input) > 2 else None) if choice is not None else packed.get(base + '_zero_point')
+        if source_weight is None or scale is None or (zero is None and choice is None):
             summary['unmapped_quantized_initializers'] += 1
-            unresolved.append({'name': name, 'reason': 'source, scale or zero point missing'})
+            missing = 'source weight' if source_weight is None else 'scale' if scale is None else 'zero point'
+            unresolved.append({'name': name, 'reason': f'{missing} missing'})
             continue
 
         weight = numpy_helper.to_array(source_weight)
         quantized = numpy_helper.to_array(tensor)
         scales = numpy_helper.to_array(scale)
-        zeros = numpy_helper.to_array(zero)
-        axis = axes.get(name)
+        zeros = numpy_helper.to_array(zero) if zero is not None else 0
+        axis = next((attribute.i for attribute in choice.attribute if attribute.name == 'axis'), 1) if choice is not None else None
+        if axis is None and name in matrix_weights:
+            axis = weight.ndim - 1
         if scales.size > 1 and axis is None:
             candidates = [i for i, dimension in enumerate(weight.shape) if dimension == scales.size]
             axis = candidates[0] if len(candidates) == 1 else None
-        if weight.shape != quantized.shape or quantized.dtype not in (np.int8, np.uint8) or (
-            scales.size > 1 and (axis is None or weight.shape[axis] != scales.size)
+        if weight.shape != quantized.shape or quantized.dtype not in (np.int8, np.uint8, np.int32) or (
+            scales.size > 1 and (axis is None or not -weight.ndim <= axis < weight.ndim or weight.shape[axis] != scales.size)
         ):
             summary['unmapped_quantized_initializers'] += 1
             unresolved.append({'name': name, 'reason': 'shape, dtype or per-channel axis unresolved'})
@@ -68,17 +73,23 @@ def compare(source_path, release_path):
             shape = [1] * weight.ndim
             shape[axis] = scales.size
             scales = scales.reshape(shape)
-            if zeros.size > 1:
+            if np.size(zeros) > 1:
                 zeros = zeros.reshape(shape)
-        values = np.rint(weight.astype(np.float64) / scales) + zeros
         limits = np.iinfo(quantized.dtype)
-        expected = np.clip(values, limits.min, limits.max).astype(quantized.dtype)
-        equal = int(np.count_nonzero(quantized == expected))
+        def count_matches(dtype):
+            values = np.rint(weight.astype(dtype) / scales.astype(dtype)).astype(np.float64) + zeros
+            expected = np.clip(values, limits.min, limits.max).astype(quantized.dtype)
+            return int(np.count_nonzero(quantized == expected))
+
+        matches_f32 = count_matches(np.float32)
+        matches_f64 = count_matches(np.float64)
+        equal = max(matches_f32, matches_f64)
         summary['compared_values'] += weight.size
         summary['identical_values'] += equal
         summary['exact_quantized_tensors' if equal == weight.size else 'partial_quantized_tensors'] += 1
         matches.append({'name': name, 'dtype': str(quantized.dtype), 'shape': weight.shape,
-                        'equal_values': equal, 'values': weight.size})
+                        'equal_values_float32': matches_f32, 'equal_values_float64': matches_f64,
+                        'values': weight.size})
 
     return {'model': source_path.name, 'original_sha256': digest(source_path), 'int8_sha256': digest(release_path),
             'source_initializers': len(original), 'released_initializers': len(packed), 'summary': dict(summary),
