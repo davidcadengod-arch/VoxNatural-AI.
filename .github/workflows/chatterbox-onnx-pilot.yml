@@ -1,0 +1,54 @@
+name: Compare Chatterbox Multilingual ONNX precision on Linux ARM64
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths: ['.github/workflows/chatterbox-onnx-pilot.yml', 'scripts/chatterbox-onnx-pilot.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      HF_HUB_DISABLE_XET: '1'
+      OMP_NUM_THREADS: '4'
+      OPENBLAS_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the CPU runtime and verify the exact model inputs
+        run: |
+          set -euo pipefail
+          mkdir -p qa-chatterbox
+          lscpu > qa-chatterbox/cpu.txt
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
+          pip install onnxruntime==1.22.1 huggingface_hub==0.34.4 transformers==4.46.3 \
+            numpy==2.2.6 librosa==0.11.0 soundfile==0.13.1 resemble-perth==1.0.1
+          pip freeze > qa-chatterbox/dependencies.txt
+          python scripts/chatterbox-onnx-pilot.py "$RUNNER_TEMP/chatterbox" > qa-chatterbox/inputs.json
+      - name: Compare CPU inference with the same text, encoder and decoder
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+          failures=0
+          for configuration in 'fp32 T4A' 'fp16 P6E' 'q4 L2C'; do
+            read -r precision code <<< "$configuration"
+            if ! timeout -k 15 300 python scripts/chatterbox-onnx-pilot.py "$RUNNER_TEMP/chatterbox" \
+              --precision "$precision" --wav "qa-chatterbox/$code.wav" > "qa-chatterbox/$code.json" \
+              2> "qa-chatterbox/$code.log"; then
+              failures=$((failures + 1))
+              tail -30 "qa-chatterbox/$code.log"
+              continue
+            fi
+            cat "qa-chatterbox/$code.json"
+          done
+          test "$failures" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chatterbox-onnx-arm64-evidence
+          path: qa-chatterbox/
