@@ -30,7 +30,8 @@ public final class QwenPilot extends Instrumentation {
             if (wave.length() <= 44 || times[4] <= times[5]) throw new IllegalStateException("Incomplete WAV");
             var report = new JSONObject().put("load_ms", times[0]).put("generate_ms", times[1])
                 .put("decode_ms", times[2]).put("first_code_ms", times[3]).put("frames", times[4])
-                .put("sample_rate", times[5]).put("wall_ms", SystemClock.elapsedRealtime() - start).put("threads", 1);
+                .put("sample_rate", times[5]).put("first_audio_ms", times[6])
+                .put("wall_ms", SystemClock.elapsedRealtime() - start).put("threads", 1);
             try (var status = Files.lines(new File("/proc/self/status").toPath())) {
                 report.put("peak_rss", status.filter(line -> line.startsWith("VmHWM:")).findFirst().orElse(""));
             }

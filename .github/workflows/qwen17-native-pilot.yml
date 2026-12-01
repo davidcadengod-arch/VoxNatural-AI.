@@ -210,7 +210,13 @@ jobs:
           adb shell svc data disable
           adb shell run-as "$package" mkdir -p files/models
           tar -C "$RUNNER_TEMP/qwen-android-models" -cf - . | adb shell -T run-as "$package" tar -xf - -C files/models
-          trap 'adb logcat -d -s QwenProbe AndroidRuntime libc DEBUG > qa-qwen17-android/device.log' EXIT
+          capture_trace() {
+            adb logcat -d -s QwenProbe AndroidRuntime libc DEBUG > qa-qwen17-android/device.log
+            if adb shell run-as "$package" test -s cache/qwen-android.wav.first.wav; then
+              adb exec-out run-as "$package" cat cache/qwen-android.wav.first.wav > qa-qwen17-android/first-chunk.wav
+            fi
+          }
+          trap capture_trace EXIT
           timeout -k 15 480 adb shell am instrument -w "$package/.QwenPilot" | tee qa-qwen17-android/test.txt
           grep -Fxq 'INSTRUMENTATION_RESULT: status=ok' qa-qwen17-android/test.txt
           for f in qwen-android.wav qwen-android.json; do
