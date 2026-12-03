@@ -38,9 +38,9 @@ def section_text(text):
             yield pending
 
 
-def generate(base, section, seed):
+def generate(base, section, seed, decoder=None):
     payload = json.dumps({'text': section, 'language': 'es', 'text_normalization': False,
-                          'stream': False, 'format': 'wav', 'seed': seed}).encode()
+                          'stream': False, 'format': 'wav', 'seed': seed, 'decoder': decoder}).encode()
     request = Request(base + '/v2/generate', data=payload, headers={'Content-Type': 'application/json'})
     with urlopen(request, timeout=180) as response:
         wav = response.read()
@@ -52,7 +52,34 @@ def generate(base, section, seed):
     return wav, pcm, decoder
 
 
-def measure(command, corpus, output):
+def diagnose(base, sections, output):
+    cases = [('clinical', sections[10], 734), ('narrative', sections[6], 730), ('control', sections[0], 724)]
+    parts = re.split(r'(?<=[.!?…])\s+', sections[10])
+    records = []
+    for name, text, seed in cases:
+        for decoder in ('keep2_plain', 'full_mr'):
+            records.append(record_probe(base, output, name, text, seed, decoder))
+    for index, text in enumerate(parts, 1):
+        records.append(record_probe(base, output, f'clinical-sentence-{index}', text, 734, 'keep2_plain'))
+    (output / 'diagnosis.json').write_text(json.dumps(records, ensure_ascii=False, indent=2) + '\n')
+
+
+def record_probe(base, output, name, text, seed, decoder):
+    start = time.monotonic()
+    wav, pcm, actual = generate(base, text, seed, decoder)
+    if actual != decoder:
+        raise ValueError(f'Requested {decoder}, received {actual}')
+    path = output / f'{name}-{decoder}.wav'
+    path.write_bytes(wav)
+    samples = array('h', pcm)
+    record = {'case': name, 'filename': path.name, 'text': text, 'seed': seed, 'decoder': decoder,
+              'duration_seconds': len(pcm) / 88200, 'peak_pcm': max(map(abs, samples), default=0),
+              'synthesis_seconds': time.monotonic() - start, 'sha256': sha256(wav).hexdigest()}
+    print(json.dumps(record, ensure_ascii=False), flush=True)
+    return record
+
+
+def measure(command, corpus, output, diagnostic):
     base = 'http://127.0.0.1:19791'
     sections = list(section_text(corpus.read_text()))
     if not sections:
@@ -75,6 +102,9 @@ def measure(command, corpus, output):
             else:
                 raise TimeoutError('The local server did not initialize')
             load_seconds = time.monotonic() - started
+            if diagnostic:
+                diagnose(base, sections, output)
+                return
             records, duration, retries = [], 0.0, 0
             audio = output / 'sustained-es.wav'
             with wave.open(str(audio), 'wb') as combined, (output / 'segments.jsonl').open('w', buffering=1) as samples:
@@ -134,8 +164,11 @@ if __name__ == '__main__':
     parser.add_argument('models', type=Path)
     parser.add_argument('corpus', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--diagnose', action='store_true')
     args = parser.parse_args()
     command = [str(args.server), str(args.models / 'backbone-ptq.gguf'), '--cpu', '--host', '127.0.0.1',
                '--port', '19791', '--zac', str(args.models / 'zac-keep2.gguf'), '--max', '400', '--batch', '1',
                '--zac-threads', '1', '--tts-default-voices-dir', '']
-    measure(command, args.corpus, args.output)
+    if args.diagnose:
+        command += ['--zac', str(args.models / 'zac.gguf')]
+    measure(command, args.corpus, args.output, args.diagnose)
