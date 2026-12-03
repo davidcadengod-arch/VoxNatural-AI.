@@ -21,11 +21,14 @@ def memory_kib(pid):
     return {row.split(':')[0]: int(row.split()[1]) for row in status if row.startswith(('VmRSS:', 'VmHWM:'))}
 
 
+def sentences(text):
+    return re.split(r'(?<=[.!?…])\s+', text.strip())
+
+
 def section_text(text):
     for paragraph in text.strip().split('\n\n'):
-        sentences = re.split(r'(?<=[.!?…])\s+', paragraph.strip())
         pending = ''
-        for sentence in sentences:
+        for sentence in sentences(paragraph):
             joined = f'{pending} {sentence}'.strip()
             if pending and len(joined) > 210:
                 yield pending
@@ -52,9 +55,37 @@ def generate(base, section, seed, decoder=None):
     return wav, pcm, decoder
 
 
+def usable(pcm):
+    return bool(pcm) and pstdev(array('h', pcm)) >= 98
+
+
+def recover_sentences(base, section, seed):
+    parts = sentences(section)
+    if len(parts) < 2:
+        raise ValueError('A single sentence remained silent after three trials')
+    accepted, seeds, requests = [], [], 0
+    for part in parts:
+        for attempt in range(3):
+            used_seed = seed + 1000 * attempt
+            _, pcm, actual = generate(base, part, used_seed)
+            requests += 1
+            if usable(pcm):
+                accepted.append(pcm)
+                seeds.append(used_seed)
+                break
+        else:
+            raise ValueError('A sentence remained silent after splitting the passage')
+    pcm = b''.join(accepted)
+    encoded = BytesIO()
+    with wave.open(encoded, 'wb') as combined:
+        combined.setparams((1, 2, 44100, 0, 'NONE', 'not compressed'))
+        combined.writeframes(pcm)
+    return encoded.getvalue(), pcm, actual, seeds, requests
+
+
 def diagnose(base, sections, output):
     cases = [('clinical', sections[10], 734), ('narrative', sections[6], 730), ('control', sections[0], 724)]
-    parts = re.split(r'(?<=[.!?…])\s+', sections[10])
+    parts = sentences(sections[10])
     records = []
     for name, text, seed in cases:
         for decoder in ('keep2_plain', 'full_mr'):
@@ -105,29 +136,37 @@ def measure(command, corpus, output, diagnostic):
             if diagnostic:
                 diagnose(base, sections, output)
                 return
-            records, duration, retries = [], 0.0, 0
+            records, duration, retries, splits = [], 0.0, 0, 0
             audio = output / 'sustained-es.wav'
             with wave.open(str(audio), 'wb') as combined, (output / 'segments.jsonl').open('w', buffering=1) as samples:
                 combined.setparams((1, 2, 44100, 0, 'NONE', 'not compressed'))
                 for round_number in range(1, 13):
                     for index, section in enumerate(sections):
                         start = time.monotonic()
+                        fallback_seeds, fallback_requests = [], 0
                         for attempt in range(3):
                             seed = 724 + index + 1000 * attempt
                             wav, pcm, decoder = generate(base, section, seed)
-                            if pcm and pstdev(array('h', pcm)) >= 98:
+                            if usable(pcm):
                                 break
                             print(f'Silent output at round {round_number}, section {index + 1}, seed {seed}', flush=True)
                             (output / f'silent-{round_number}-{index + 1}-{attempt}.wav').write_bytes(wav)
                         else:
-                            raise ValueError(f'No usable signal after three trials in section {index + 1}')
-                        retries += attempt
+                            try:
+                                wav, pcm, decoder, fallback_seeds, fallback_requests = recover_sentences(base, section, 724 + index)
+                            except ValueError as error:
+                                raise ValueError(f'Section {index + 1}: {error}') from error
+                            splits += 1
+                            print(f'Recovered section {index + 1} as {len(fallback_seeds)} complete sentences', flush=True)
+                        retry_count = attempt + fallback_requests
+                        retries += retry_count
                         elapsed = time.monotonic() - start
                         seconds = len(pcm) / 88200
                         if records:
                             combined.writeframesraw(bytes(2 * int(44100 * .18)))
                         combined.writeframesraw(pcm)
-                        point = {'round': round_number, 'section': index + 1, 'seed': seed, 'retries': attempt,
+                        point = {'round': round_number, 'section': index + 1, 'seed': seed, 'retries': retry_count,
+                                 'fallback_seeds': fallback_seeds,
                                  'decoder': decoder, 'audio_seconds': seconds,
                                  'synthesis_seconds': elapsed, 'wav_sha256': sha256(wav).hexdigest(), **memory_kib(server.pid)}
                         records.append(point)
@@ -143,7 +182,7 @@ def measure(command, corpus, output, diagnostic):
             latency = sum(p['synthesis_seconds'] for p in records)
             report = {'language': 'es', 'text_normalization': False, 'load_seconds': load_seconds,
                       'audio_seconds_before_joins': duration, 'synthesis_seconds': latency,
-                      'rtf': latency / duration, 'segments': len(records), 'retries': retries,
+                      'rtf': latency / duration, 'segments': len(records), 'retries': retries, 'split_recoveries': splits,
                       'first_rss_kib': records[0]['VmRSS'],
                       'last_rss_kib': records[-1]['VmRSS'], 'peak_rss_kib': max(p['VmHWM'] for p in records),
                       'corpus_sha256': sha256(corpus.read_bytes()).hexdigest(), 'wav_sha256': digest}
