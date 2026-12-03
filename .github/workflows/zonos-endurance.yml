@@ -1,0 +1,44 @@
+name: Measure a sustained ZONOS session on native Linux ARM64
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths: ['.github/workflows/zonos-endurance.yml', 'scripts/zonos-endurance.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sustained:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build the pinned CPU engine and verify the two model files
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          source_dir="$RUNNER_TEMP/zonos-endurance"
+          git init -q "$source_dir"
+          git -C "$source_dir" fetch --depth 1 https://github.com/Zyphra/Zonos3.git a50e14117d99181ba7f28047b451ba03ba1a09a9
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          git -C "$source_dir" submodule update --init --recursive servers/ggml/ggml third_party/zyphra-textnorm
+          mkdir -p qa-zonos
+          git -C "$source_dir" rev-parse HEAD > qa-zonos/source.txt
+          git -C "$source_dir" submodule status --recursive >> qa-zonos/source.txt
+          lscpu > qa-zonos/cpu.txt
+          cmake -S "$source_dir/servers/ggml" -B "$source_dir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$source_dir/build" -j 4 --target zonos3-server 2>&1 | tee qa-zonos/build.log
+          pip install numpy==2.2.6
+          python -B scripts/neural-pilot.py zonos-keep2 "$RUNNER_TEMP/zonos-models" \
+            --source "$source_dir" --output qa-zonos --fetch
+      - name: Generate at least ten minutes of WAV in one offline CPU session
+        run: |
+          timeout -k 15 1500 python scripts/zonos-endurance.py "$RUNNER_TEMP/zonos-endurance/build/zonos3-server" \
+            "$RUNNER_TEMP/zonos-models/gguf" scripts/fixtures/narracion-es.txt qa-zonos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zonos-native-arm64-endurance
+          path: qa-zonos/
