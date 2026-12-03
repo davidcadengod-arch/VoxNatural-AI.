@@ -1,0 +1,98 @@
+name: Experimental Qwen3-TTS Base on native Linux ARM64
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths: ['.github/workflows/qwen-arm-pilot.yml', 'scripts/qwen-base-reference.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qwen08:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      COMPUTEFLOW_REVISION: e744fa7babe476b3c7deb198b46983091c49b942
+      MODEL_REVISION: bb0f32639c3d262a1018ec41a07a7a8bb047c81c
+      QWEN_SOURCE_REVISION: 022e286b98fbec7e1e916cb940cdf532cd9f488e
+      QWEN_PROMPT: 'El tren se detuvo antes de llegar al pueblo. Afuera, la neblina cubría los árboles más bajos.'
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Prepare the supported local runtime and verify model bytes
+        run: |
+          set -euo pipefail
+          mkdir -p qa-qwen
+          lscpu > qa-qwen/cpu.txt
+          mkdir "$RUNNER_TEMP/compute-flow"
+          git -C "$RUNNER_TEMP/compute-flow" init -q
+          git -C "$RUNNER_TEMP/compute-flow" fetch --depth 1 https://github.com/ARM-software/ComputeFlow.git "$COMPUTEFLOW_REVISION"
+          git -C "$RUNNER_TEMP/compute-flow" checkout --detach FETCH_HEAD
+          cd "$RUNNER_TEMP/compute-flow"
+          uv sync --no-group formatters --no-group tests
+          source .venv/bin/activate
+          compute-flow check 2>&1 | tee "$GITHUB_WORKSPACE/qa-qwen/check.log"
+          compute-flow update
+          compute-flow model install tts:qwen3-tts qwen3-tts-0-6b-base
+          model_path="$(compute-flow model path tts:qwen3-tts qwen3-tts-0-6b-base)"
+          test -f "$model_path/qwen3_tts_base_es_manifest.json"
+          echo "QWEN_MODEL_PATH=$model_path" >> "$GITHUB_ENV"
+          curl -fL --retry 3 "https://huggingface.co/Arm/qwen3-tts-0-6b-base-mix-precision/resolve/$MODEL_REVISION/SHA256SUMS" \
+            -o "$GITHUB_WORKSPACE/qa-qwen/SHA256SUMS"
+          (cd "$model_path" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-qwen/SHA256SUMS") \
+            | tee "$GITHUB_WORKSPACE/qa-qwen/input-verification.txt"
+          # The manifest also expects an empty directory for optional cached embeddings.
+          mkdir -p "$model_path/assets/speaker_embeddings"
+          compute-flow build native 2>&1 | tee "$GITHUB_WORKSPACE/qa-qwen/build.log"
+      - name: Synthesize Spanish using only the provisioned model files
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          cd "$RUNNER_TEMP/compute-flow"
+          source .venv/bin/activate
+          export HF_HUB_OFFLINE=1
+          output="$GITHUB_WORKSPACE/qa-qwen"
+          /usr/bin/time -v -o "$output/resources.txt" ./build_native/tts_cli \
+            -m "$QWEN_MODEL_PATH/qwen3_tts_base_es_manifest.json" -p "$QWEN_PROMPT" \
+            -t 2 -o "$output/F6R.wav" 2>&1 | tee "$output/synthesis.log"
+          python - "$output" <<'PY'
+          import hashlib
+          import sys
+          from pathlib import Path
+
+          import numpy as np
+          import soundfile as sf
+
+          root = Path(sys.argv[1])
+          samples, rate = sf.read(root / 'F6R.wav', dtype='float32')
+          assert rate > 0 and samples.shape[0] > rate
+          assert np.isfinite(samples).all() and float(np.std(samples)) > 0.003
+          print('audio_seconds', samples.shape[0] / rate)
+          with (root / 'F6R.wav').open('rb') as audio:
+              (root / 'WAV.sha256').write_text(hashlib.file_digest(audio, 'sha256').hexdigest() + '  F6R.wav\n')
+          PY
+      - name: Compare the upstream BF16 Base pipeline with the same text and reference
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y sox libsox-dev
+          source_dir="$RUNNER_TEMP/qwen-upstream"
+          git init -q "$source_dir"
+          git -C "$source_dir" fetch --depth 1 https://github.com/QwenLM/Qwen3-TTS.git "$QWEN_SOURCE_REVISION"
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          uv venv --python 3.11 "$RUNNER_TEMP/qwen-bf16-venv"
+          source "$RUNNER_TEMP/qwen-bf16-venv/bin/activate"
+          uv pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
+          uv pip install "$source_dir"
+          uv pip freeze > qa-qwen/upstream-dependencies.txt
+          weights="$RUNNER_TEMP/qwen-upstream-weights"
+          python scripts/qwen-base-reference.py "$weights" --fetch | tee qa-qwen/upstream-inputs.json
+          export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+          timeout 900 python scripts/qwen-base-reference.py "$weights" | tee qa-qwen/upstream-measurements.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qwen-base-linux-arm64-evidence
+          path: qa-qwen/

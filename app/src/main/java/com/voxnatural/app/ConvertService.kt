@@ -5,49 +5,236 @@ import android.os.*
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.io.*
-import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.withLock
 
 class ConvertService:Service(){
  private var tts:TextToSpeech?=null
- @Volatile private var busy=false
  @Volatile private var interrupted=false
- private fun checkActive(){check(!interrupted){"Conversión interrumpida; los fragmentos válidos se conservan"}}
- override fun onTimeout(startId:Int, fgsType:Int){interrupted=true;report("Tiempo de servicio agotado; vuelve a convertir para reanudar");stopSelf()}
+ @Volatile private var pausedByUser=false
  private var lock:PowerManager.WakeLock?=null
+ private lateinit var id:String
+ private lateinit var job:BookConversion
+ private val jobs by lazy { ConversionJobs(this) }
+ private val queue by lazy { ConversionQueue(this) }
+ private var drainQueue=false
+ private var queuedJob=false
+ @Volatile private var nightly:NightConversion?=null
+ private var stoppingForConditions=false
+ private var nextConditionCheck=0L
+ private val handler by lazy { Handler(mainLooper) }
+ private val waitForConditions=Runnable { advanceQueue() }
+ private var generated = 0
+ private var generationTime = 0L
+ private var generatedCharacters=0L
+ private var endurance:EnduranceRun?=null
+ private var engineLoadMs=0L
+ private val jobLock = Any()
+
  override fun onBind(i:Intent?)=null
- private fun report(s:String){getSharedPreferences("jobs",0).edit().putString("status",s).apply()}
- override fun onStartCommand(i:Intent?,flags:Int,startId:Int):Int{
-  if(busy)return START_NOT_STICKY
-  val id=i?.getStringExtra("id")?:return START_NOT_STICKY
-  if(!id.matches(Regex("[a-f0-9-]{36}"))){stopSelf();return START_NOT_STICKY}
-  busy=true
-  val nm=getSystemService(NotificationManager::class.java)
-  nm.createNotificationChannel(NotificationChannel("convert","Conversión de audio",NotificationManager.IMPORTANCE_LOW))
-  startForeground(1,Notification.Builder(this,"convert").setContentTitle("VoxNatural AI").setContentText("Convirtiendo documento").setSmallIcon(android.R.drawable.ic_media_play).build())
-  lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"VoxNatural:convert").apply{acquire(6*60*60*1000L)}
-  val folder=File(filesDir,"library/"+id)
-  report("Iniciando motor local")
-  val sid=i?.getIntExtra("sid",-1)?:-1
-  if(sid>=0){Thread{convertNeural(folder,sid,i?.getIntExtra("fragment",-1)?:-1)}.start();return START_NOT_STICKY}
-  tts=TextToSpeech(this){status->
-   if(status!=TextToSpeech.SUCCESS){report("Motor no disponible");stopSelf()}
-   else Thread{convert(folder)}.start()
+ private fun checkActive() {
+  check(!interrupted)
+  val policy=nightly?.takeIf { queuedJob } ?: return
+  val now=SystemClock.elapsedRealtime()
+  if(now>=nextConditionCheck) {
+   nextConditionCheck=now+1500
+   if(!policy.canRun(this)) {
+    stoppingForConditions=true
+    error("Conversión en espera por horario, carga o temperatura")
+   }
   }
+ }
+ private fun report(stage: ConversionStage, detail: String? = null, completed: Int? = null,
+                    total: Int? = null, remaining: Long? = null) {
+  synchronized(jobLock) {
+   job=job.copy(stage=if(interrupted && stage.active) ConversionStage.STOPPING else stage,
+    detail=detail, completed=completed ?: job.completed, total=total ?: job.total, remainingSeconds=remaining)
+   jobs.write(id,job)
+   endurance?.let { lab ->
+    try {
+     lab.record(job,generated,generationTime,engineLoadMs)
+    } catch(error:Exception) {
+     android.util.Log.w("VoxEndurance","No se pudo guardar el informe",error)
+    }
+   }
+  }
+ }
+ private fun requestStop(paused:Boolean=false) {
+  pausedByUser=paused
+  interrupted=true
+  report(ConversionStage.STOPPING,"Los fragmentos verificados se conservan")
+ }
+ override fun onTimeout(startId:Int, fgsType:Int){
+  drainQueue=false
+  nightly=null
+  if (::id.isInitialized) {
+   requestStop()
+   report(ConversionStage.INTERRUPTED,"Android agotó el tiempo disponible para la conversión")
+  }
+  stopSelf()
+ }
+
+ override fun onStartCommand(i:Intent?,flags:Int,startId:Int):Int{
+  if(i?.action==CANCEL || i?.action==PAUSE) {
+   if (::id.isInitialized && ConversionJobs.activeBook==id && i.getStringExtra("id")==id) requestStop(i.action==PAUSE)
+   else if (ConversionJobs.activeBook==null) stopSelf()
+   return START_NOT_STICKY
+  }
+  if(i?.action==STOP_NIGHT) {
+   nightly=null
+   nightArmed=false
+   drainQueue=false
+   handler.removeCallbacks(waitForConditions)
+   if(ConversionJobs.activeBook==null) stopSelf()
+   else if(queuedJob) requestStop(true)
+   return START_NOT_STICKY
+  }
+  if(i?.action==RUN_QUEUE || i?.action==RUN_NIGHT) {
+   nightly=if(i.action==RUN_NIGHT) NightConversion.read(this) else null
+   nightArmed=nightly!=null
+   nextConditionCheck=0
+   drainQueue=true
+   if(ConversionJobs.activeBook==null) advanceQueue()
+   return START_NOT_STICKY
+  }
+  if(ConversionJobs.activeBook!=null) return START_NOT_STICKY
+  val requested=i?.getStringExtra("id")
+  if(requested==null || !bookIdPattern.matches(requested)){stopSelf();return START_NOT_STICKY}
+  val test=if(i.action==RUN_ENDURANCE) EnduranceCase.find(requested) else null
+  if(i.action==RUN_ENDURANCE && test==null) { stopSelf();return START_NOT_STICKY }
+  val entry=if(test!=null) QueuedConversion(requested,ENDURANCE_VOICE,PocketMode.ORIGINAL,NarrationProfile.NEUTRAL)
+   else QueuedConversion(requested,i.getIntExtra("sid",-1),PocketMode.read(i.getStringExtra("pocketMode")),
+    NarrationProfile.read(i.getStringExtra("narration")),mode=ConversionMode.read(i.getStringExtra("conversionMode")))
+  handler.removeCallbacks(waitForConditions)
+  nightly=null
+  nightArmed=false
+  drainQueue=false
+  if(!launch(entry,if(test==null) i.getIntExtra("fragment",-1) else -1,false,i.getBooleanExtra("acceptFragment",false),
+    RetakeCadence.read(i.getStringExtra("retakeCadence")),test)) stopSelf()
   return START_NOT_STICKY
  }
+
+ private fun advanceQueue() {
+  handler.removeCallbacks(waitForConditions)
+  if(!drainQueue || queue.entries().none { !it.paused }) { stopSelf();return }
+  val policy=nightly
+  if(policy!=null && !policy.canRun(this)) {
+   notifyService("Cola nocturna en espera",true)
+   handler.postDelayed(waitForConditions,60_000)
+  } else if(!startQueued()) stopSelf()
+ }
+
+ private fun notifyService(message:String,waiting:Boolean=false) {
+  val manager=getSystemService(NotificationManager::class.java)
+  manager.createNotificationChannel(NotificationChannel("convert","Conversión de audio",NotificationManager.IMPORTANCE_LOW))
+  val notification=Notification.Builder(this,"convert").setContentTitle("VoxNatural AI")
+   .setContentText(message).setSmallIcon(android.R.drawable.ic_media_play)
+  if(waiting) {
+   val stop=PendingIntent.getService(this,0,Intent(this,ConvertService::class.java).setAction(STOP_NIGHT),PendingIntent.FLAG_IMMUTABLE)
+   notification.addAction(Notification.Action.Builder(null,"Desactivar",stop).build())
+  }
+  startForeground(1,notification.build())
+ }
+
+ private fun startQueued():Boolean {
+  for(entry in queue.entries()) {
+   if(entry.paused) continue
+   if(launch(entry,-1,true)) return true
+   queue.setPaused(entry.book,true)
+  }
+  return false
+ }
+
+ private fun launch(entry:QueuedConversion,fragment:Int,fromQueue:Boolean,acceptFragment:Boolean=false,
+  retake:RetakeCadence=RetakeCadence.ORIGINAL,test:EnduranceCase?=null):Boolean {
+  val folder=test?.folder(this) ?: File(filesDir,"library/${entry.book}")
+  if(!bookIdPattern.matches(entry.book) || !File(folder,"text").isFile) return false
+  interrupted=false
+  pausedByUser=false
+  stoppingForConditions=false
+  nextConditionCheck=0
+  generated=0
+  generationTime=0
+  generatedCharacters=0
+  engineLoadMs=0
+  endurance=test?.let { EnduranceRun(this,it) }
+  queuedJob=fromQueue
+  id=entry.book
+  ConversionJobs.activeBook=id
+  val sid=entry.voice
+  job=BookConversion(sid,ConversionStage.STARTING,0,0,System.currentTimeMillis(),null,null,fragment,
+   entry.pocket,entry.narration,entry.mode,retake)
+  report(ConversionStage.STARTING)
+  notifyService("Convirtiendo documento")
+  lock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"VoxNatural:convert").apply{acquire(6*60*60*1000L)}
+  if(sid>=0) Thread { runConversion { synthesisLock.withLock { checkActive()
+   RecordingReplacement.restore(folder)
+   if(fragment>=0) reviewFragment(folder,sid,fragment,acceptFragment)
+   else convertNeural(folder,sid) } } }.start()
+  else tts=TextToSpeech(this){status->
+   if(status!=TextToSpeech.SUCCESS) runConversion { error("Motor local de Android no disponible") }
+   else Thread{runConversion { synthesisLock.withLock { checkActive(); convert(folder) } }}.start()
+  }
+  return true
+ }
+ private fun runConversion(convert: () -> Unit) {
+  try { convert() }
+  catch(e:Exception) {
+   if(interrupted) report(if(pausedByUser) ConversionStage.PAUSED else ConversionStage.INTERRUPTED, "Los fragmentos verificados se conservan")
+   else if(stoppingForConditions) report(ConversionStage.PAUSED,e.message)
+   else report(ConversionStage.ERROR, e.message ?: "Error de conversión")
+  } catch(e:LinkageError) {
+   report(ConversionStage.ERROR,"No se pudo cargar la biblioteca del motor")
+  } finally {
+   synchronized(jobLock) {
+    if(job.stage.active) report(ConversionStage.INTERRUPTED)
+   }
+   Handler(mainLooper).post {
+    val completed=job.stage==ConversionStage.DONE
+    ConversionJobs.activeBook=null
+    if(queuedJob) {
+     if(completed) queue.remove(id)
+     else if(!stoppingForConditions) queue.setPaused(id,true)
+    }
+    tts?.shutdown()
+    tts=null
+    if(lock?.isHeld==true) lock?.release()
+    lock=null
+    advanceQueue()
+   }
+  }
+ }
+ private fun progress(completed:Int,total:Int,started:Long?=null,characters:Int=0,remainingCharacters:Long=0) {
+  if(started!=null) {
+   generated++
+   generatedCharacters+=characters
+   generationTime+=SystemClock.elapsedRealtime()-started
+  }
+  val estimate=if(generated>=2 && generatedCharacters>0 && completed<total && remainingCharacters>0)
+   kotlin.math.ceil(generationTime.toDouble()*remainingCharacters/generatedCharacters/1000).toLong() else null
+  report(ConversionStage.GENERATING,completed=completed,total=total,remaining=estimate)
+ }
+ private fun remainingCharacters(chunks:List<String>):LongArray {
+  val remaining=LongArray(chunks.size+1)
+  for(index in chunks.indices.reversed()) remaining[index]=remaining[index+1]+chunks[index].length
+  return remaining
+ }
  private fun finishAudio(folder:File,sid:Int){
-  val wav=File(folder,"audio-"+sid+".wav"); val mp3=File(folder,"audio-"+sid+".mp3")
-  report("Codificando MP3")
-  try{mp3.delete();Mp3Encoder.encode(wav,mp3);report("Conversión completada · MP3 y WAV")}catch(e:Throwable){report("WAV listo; MP3 no disponible: "+e.message)}
+  val wav=File(folder,"audio-$sid.wav")
+  val mp3=File(folder,"audio-$sid.mp3")
+  checkActive()
+  report(ConversionStage.ENCODING)
+  val detail=try { Mp3Encoder.encode(wav,mp3); null }
+  catch(e:Exception) { "WAV listo; no se pudo actualizar el MP3: "+e.message }
+  endurance?.captureOutputs()
+  report(ConversionStage.DONE,detail)
  }
  private fun convert(folder:File){
-  try{
    val engine=tts?:error("Motor no disponible")
    val v=engine.voices.filter{it.locale.language=="es" && !it.isNetworkConnectionRequired}.maxByOrNull{it.quality}?:error("Instala una voz española sin conexión en Ajustes de síntesis de voz")
    require(engine.setVoice(v)==TextToSpeech.SUCCESS){"No se pudo seleccionar la voz"}
-   val text=Pronunciation(this).apply(File(folder,"text").readText())
+   val text=Pronunciation(this).apply(File(folder,"text").readText(),folder.name)
    val chunks=mutableListOf<String>()
    var pos=0
    val limit=minOf(3000,TextToSpeech.getMaxSpeechInputLength())
@@ -61,12 +248,14 @@ class ConvertService:Service(){
    val signature=File(parts,"signature")
    val key=v.name+"|"+java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}+"|"+limit
    if(!signature.isFile || signature.readText()!=key){parts.listFiles()?.forEach{it.delete()};signature.writeText(key)}
+   val remaining=remainingCharacters(chunks)
+   progress(0,chunks.size)
    for((index,chunk) in chunks.withIndex()){
     checkActive()
-    report("Fragmento "+(index+1)+" de "+chunks.size)
     val file=File(parts,index.toString()+".wav")
     val completed=File(parts,index.toString()+".done")
-    if(completed.isFile && validNeuralWav(file))continue
+    if(completed.isFile && validNeuralWav(file)){progress(index+1,chunks.size,remainingCharacters=remaining[index+1]);continue}
+    val started=SystemClock.elapsedRealtime()
     completed.delete()
     file.delete()
     val latch=CountDownLatch(1);var ok=false
@@ -78,140 +267,223 @@ class ConvertService:Service(){
     require(engine.synthesizeToFile(chunk,Bundle(),file,index.toString())==TextToSpeech.SUCCESS){"No se pudo iniciar síntesis"}
     require(latch.await(10,TimeUnit.MINUTES)&&ok && file.length()>44){"Error de síntesis"}
     completed.writeText("ok")
+    progress(index+1,chunks.size,started,chunk.length,remaining[index+1])
    }
    checkActive()
-   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio--1.wav"))
-   parts.deleteRecursively()
+   report(ConversionStage.JOINING)
+   mergePcmWav(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio--1.wav"),checkActive=::checkActive)
    finishAudio(folder,-1)
-  }catch(e:Exception){report("Error: "+e.message)}
-  finally{stopSelf()}
+   if(!interrupted) parts.deleteRecursively()
  }
- private fun convertNeural(folder:File,sid:Int,fragment:Int){
-  try{
-   val text=Pronunciation(this).apply(File(folder,"text").readText())
-   val normalized=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFC)
-    .replace("\r\n","\n").replace('\r','\n').replace("\u00ad","").replace('\u00a0',' ')
-   val chunks=mutableListOf<String>()
-   val pauses=mutableListOf<Int>()
-   val breaks=java.text.BreakIterator.getSentenceInstance(Locale("es"))
-   fun emit(part:String,pause:Int){
-    if(part.isNotBlank()){chunks.add(part.trim());pauses.add(pause)}
-   }
-   for(paragraph in normalized.split(Regex("\\n\\s*\\n"))){
-    val clean=paragraph.replace(Regex("\\s+")," ").trim()
-    if(clean.isEmpty())continue
-    breaks.setText(clean)
-    var begin=breaks.first()
-    var finish=breaks.next()
-    var pending=""
-    while(finish!=java.text.BreakIterator.DONE){
-     val sentence=clean.substring(begin,finish).trim()
-     if(pending.isNotEmpty() && pending.length+sentence.length+1>260){
-      emit(pending,100);pending=""
-     }
-     pending=(pending+" "+sentence).trim()
-     while(pending.length>260){
-      val clause=pending.lastIndexOfAny(charArrayOf(';',':',','),259)
-      val space=pending.lastIndexOf(' ',259)
-      var cut=if(clause>120)clause+1 else if(space>0)space+1 else 260
-      if(Character.isHighSurrogate(pending[cut-1]))cut--
-      emit(pending.substring(0,cut),if(clause>120)70 else 0)
-      pending=pending.substring(cut).trim()
-     }
-     begin=finish;finish=breaks.next()
-    }
-    if(pending.isNotEmpty())emit(pending,240)
-    else if(pauses.isNotEmpty())pauses[pauses.lastIndex]=240
-   }
-   require(chunks.isNotEmpty())
-   val parts=File(folder,"neural-parts-"+sid+"-v7").apply{mkdirs()}
-   val signature=File(parts,"signature")
+ private fun convertNeural(folder:File,sid:Int){
+   val source=readCleanup(folder) ?: File(folder,"text").readText()
+   val pronunciation=Pronunciation(this)
+   val index=preparedChapters(folder)
+   val assignments=NarrativeCasting(this).read(folder.name,sid)
+   val plan=planContextualNarration(source,index,{ pronunciation.apply(it,folder.name) },job.mode,job.narration,sid,assignments)
+   val (chunks,pauses,chapters)=plan.document
+   val fragments=chunks.indices.map { PlannedFragment(chunks[it],plan.speakers[it],plan.cues[it]) }
+   val text=pronunciation.apply(source,folder.name)
    val reference=if(sid==300) NeuralVoice.loadReference(this) else null
-   val key=ConversionIdentity.key(text,reference)
-   if(!signature.isFile || signature.readText()!=key){parts.listFiles()?.forEach{it.delete()};signature.writeText(key)}
+   val profile=job.narration
+   val mode=if(sid==300) job.pocketMode else PocketMode.ORIGINAL
+   val narrationPauses=profile.pauses(chunks,pauses)
+   val identity=if(profile==NarrationProfile.NEUTRAL && mode==PocketMode.ORIGINAL) text
+    else "${profile.name}:${mode.name}\u0000$text"
+   val indexedIdentity=if(index.isEmpty()) identity else
+    "chapter-spine-v1:" + index.joinToString(",") { it.offset.toString() } + "\u0000" + identity
+   val generation=generationFingerprint(sid,profile,mode,reference)
+   val base=neuralParts(folder,sid)
+   val planIdentity=if(job.mode==ConversionMode.COMPATIBLE) indexedIdentity
+    else jsonPlan(fragments).toString()+"\u0000"+job.mode.name+"\u0000"+indexedIdentity
+   val originalKey=ConversionIdentity.key(planIdentity,reference)
+   val originalCheckpoint=checkpointFor(base,originalKey)
+   val oldPlan=File(originalCheckpoint,"chunks.json").takeIf(File::isFile)?.let(::readFragmentTexts)
+   val key=if(oldPlan!=null && oldPlan!=chunks)
+    ConversionIdentity.key("segments-v2\u0000"+planIdentity,reference) else originalKey
+   val parts=checkpointFor(base,key).apply{mkdirs()}
+   val sourceCheckpoints=listOf(latestNeuralParts(folder,sid),completedNeuralParts(folder,sid)).distinct()
+    .filter { it!=parts && File(it,"generation").takeIf(File::isFile)?.readText()==generation }
+    .map { checkpoint -> checkpoint to readPlannedFragments(checkpoint,sid).orEmpty()
+     .withIndex().groupBy({ it.value },{ it.index }) }
+   File(parts,"generation").writeText(generation)
+   val signature=File(parts,"signature")
+   if(!signature.isFile || signature.readText()!=key) signature.writeText(key)
    File(parts,"chunks.json").writeText(org.json.JSONArray(chunks).toString())
-   if(fragment>=0){require(fragment in chunks.indices){"Fragmento inexistente"};require(chunks.indices.all{File(parts,it.toString()+".done").isFile && validNeuralWav(File(parts,it.toString()+".wav"))}){"Primero completa la conversión con la configuración actual"};File(parts,fragment.toString()+".done").delete()}
-   NeuralVoice(this,sid).use{voice->
+   writePlan(parts,fragments,job.copy(pocketMode=mode))
+   File(parts,"chapters.json").writeText(org.json.JSONObject(chapters.mapKeys { it.key.toString() }).toString())
+   val adaptiveMarker=File(parts,ADAPTIVE_PAUSE_MARKER)
+   if(!File(parts,"progressive-pauses").isFile && job.mode!=ConversionMode.COMPATIBLE &&
+      profile!=NarrationProfile.MEDICAL && profile!=NarrationProfile.ACADEMIC) atomicText(adaptiveMarker,"1")
+   val pauseFile=File(parts,"progressive-pauses.tmp")
+   pauseFile.writeText(narrationPauses.joinToString("\n"))
+   require(pauseFile.renameTo(File(parts,"progressive-pauses")))
+   val count=File(parts,"progressive-count.tmp")
+   count.writeText(chunks.size.toString())
+   require(count.renameTo(File(parts,"progressive-count")))
+   atomicText(File(folder,"parts-index-$sid"),parts.name)
+   var engine:NeuralSynthesis?=null
+   val remaining=remainingCharacters(chunks)
+   try {
+    progress(0,chunks.size)
     for((index,chunk) in chunks.withIndex()){
      checkActive()
-     report((when(sid){100->"Piper: ";in 200..209->"Supertonic: ";300->"PocketTTS: ";else->"Kokoro: "})+(index+1)+" de "+chunks.size)
-     val f=File(parts,index.toString()+".wav")
-     val done=File(parts,index.toString()+".done")
-     if(done.isFile && validNeuralWav(f))continue
-     done.delete();f.delete()
-     voice.generate(chunk,f,reference?.first,reference?.second?:0)
-     require(validNeuralWav(f)){"Fragmento WAV inválido"};done.writeText("ok")
+     val f=File(parts,"$index.wav")
+     val done=File(parts,"$index.done")
+     val available=(reusableFragment(f,done) && (sid!=ZONOS_LAB_ID || usableZonosAudio(f))) ||
+      sourceCheckpoints.any { (checkpoint,lookup) ->
+      lookup[fragments[index]].orEmpty().any { cached ->
+       val previous=File(checkpoint,"$cached.wav")
+       (sid!=ZONOS_LAB_ID || usableZonosAudio(previous)) &&
+        reuseFragment(previous,File(checkpoint,"$cached.done"),f,done)
+      }
+     }
+     if(available) {
+      endurance?.verifyFragment(f)
+      progress(index+1,chunks.size,remainingCharacters=remaining[index+1])
+      continue
+     }
+     val voice=engine ?: run {
+      val loadStarted=SystemClock.elapsedRealtime()
+      openNeuralVoice(this,sid,mode,profile).also {
+       engine=it
+       engineLoadMs=SystemClock.elapsedRealtime()-loadStarted
+      }
+     }
+     val started=SystemClock.elapsedRealtime()
+     val staged=File(parts,"$index.wav.tmp")
+     try {
+      voice.generateSegment(chunk,staged,reference?.first,reference?.second?:0,plan.speakers[index],plan.cues[index],checkActive=::checkActive)
+      checkActive()
+      publishFragment(staged,f,done)
+      endurance?.verifyFragment(f)
+      progress(index+1,chunks.size,started,chunk.length,remaining[index+1])
+     } finally { staged.delete() }
     }
-   }
-   merge(chunks.indices.map{File(parts,it.toString()+".wav")},File(folder,"audio-"+sid+".wav"),pauses)
+   } finally { engine?.close() }
+   checkActive()
+   report(ConversionStage.JOINING)
+   val generated=chunks.indices.map { File(parts,"$it.wav") }
+   mergePcmWav(generated,File(folder,"audio-"+sid+".wav"),effectivePauses(generated,narrationPauses,adaptiveMarker.isFile),::checkActive)
+   File(folder,"completed-index-$sid").writeText(parts.name)
    finishAudio(folder,sid)
-  }catch(e:Throwable){report("Error neuronal: "+e.message)}
-  finally{stopSelf()}
  }
- // Validate cached PCM before reuse; reject truncated or empty data chunks.
- private fun validNeuralWav(file:File):Boolean = try {
-  RandomAccessFile(file,"r").use { src ->
-   fun tag():String { val a=ByteArray(4);src.readFully(a);return String(a,Charsets.US_ASCII) }
-   fun uint():Long = Integer.reverseBytes(src.readInt()).toLong() and 0xffffffffL
-   require(tag()=="RIFF")
-   val end=uint()+8
-   require(end==src.length() && tag()=="WAVE")
-   var align=0
-   var data=0L
-   while(src.filePointer+8<=end){
-    val type=tag();val n=uint();val next=src.filePointer+n+(n%2)
-    require(next<=end)
-    if(type=="fmt "){
-     require(n>=16)
-     val a=ByteArray(16);src.readFully(a)
-     val fmt=java.nio.ByteBuffer.wrap(a).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-     require(fmt.getShort(0).toInt()==1 && fmt.getShort(2).toInt()==1 && fmt.getShort(14).toInt()==16)
-     require(fmt.getInt(4) in 8000..192000)
-     align=fmt.getShort(12).toInt()
-     require(align==2)
-    }else if(type=="data"){require(align>0 && n>0 && n%align==0L);data+=n}
-    src.seek(next)
-   }
-   src.filePointer==end && data>0 && align==2
+
+ private fun reviewFragment(folder:File,sid:Int,index:Int,accept:Boolean) {
+  val wav=File(folder,"audio-$sid.wav")
+  val mp3=File(folder,"audio-$sid.mp3")
+  val parts=completedNeuralParts(folder,sid)
+  require(validNeuralWav(wav)) { "Se necesita una grabación WAV completa" }
+  val fragments=readPlannedFragments(parts,sid) ?: error("No se encontraron los fragmentos originales")
+  require(index in fragments.indices)
+  val review=FragmentReview.at(parts,index)
+  if(accept) {
+   require(review.verify()) { "La propuesta cambió. Genera otra muestra" }
+   applyFragment(folder,parts,fragments.size,review,wav,mp3)
+   review.discard()
+   report(ConversionStage.DONE,completed=fragments.size,total=fragments.size)
+   return
   }
- }catch(e:Exception){false}
- private fun merge(files:List<File>,out:File,pauses:List<Int> = emptyList()){
-  val tmp=File(out.parentFile,"audio.tmp")
-  var format:ByteArray?=null
-  var total=0L
-  RandomAccessFile(tmp,"rw").use{dst->
-   dst.setLength(0);dst.write(ByteArray(44))
-   for((index,f) in files.withIndex())RandomAccessFile(f,"r").use{src->
-    fun tag():String{val a=ByteArray(4);src.readFully(a);return String(a,Charsets.US_ASCII)}
-    require(tag()=="RIFF");src.skipBytes(4);require(tag()=="WAVE")
-    var found=false
-    var localFormat=false
-    while(src.filePointer+8<=src.length()){
-     val type=tag(); val n=Integer.reverseBytes(src.readInt()).toLong() and 0xffffffffL
-     val next=src.filePointer+n+(n%2)
-     require(src.filePointer+n<=src.length())
-     if(type=="fmt "){
-      require(n>=16);val a=ByteArray(16);src.readFully(a)
-      require(a[0].toInt()==1 && a[1].toInt()==0){"Formato WAV no PCM"}
-      if(format==null)format=a else require(format!!.contentEquals(a)){"Formatos diferentes"};localFormat=true
-     }else if(type=="data"){
-      require(localFormat && n>0 && n%2==0L && total+n<=0xffffffffL-36);val buf=ByteArray(65536);var left=n
-      while(left>0){val count=minOf(left,buf.size.toLong()).toInt();src.readFully(buf,0,count);dst.write(buf,0,count);left-=count}
-      total+=n;found=true
-     };src.seek(next)
-    };require(found)
-    if(index<files.lastIndex && pauses.isNotEmpty()){
-     val fmt=java.nio.ByteBuffer.wrap(format!!).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-     val rate=fmt.getInt(4);val align=fmt.getShort(12).toInt() and 65535
-     require(rate in 8000..192000 && align in 1..32)
-     val count=(rate.toLong()*pauses[index]/1000*align).toInt()
-     require(total+count<=0xffffffffL-36);dst.write(ByteArray(count));total+=count
+  val reference=if(sid==300) NeuralVoice.loadReference(this) else null
+  val known=File(parts,"generation").takeIf(File::isFile)?.readText()
+  val saved=readPlan(parts,sid)
+  val combinations=if(saved!=null) listOf(saved.profile to saved.pocket)
+   else NarrationProfile.entries.flatMap { profile ->
+    (if(sid==300) PocketMode.entries else listOf(PocketMode.ORIGINAL)).map { profile to it }
+   }
+  val settings=combinations.firstOrNull { (profile,pocket) -> generationFingerprint(sid,profile,pocket,reference)==known }
+   ?: error("La configuración original no está disponible. Se conserva la grabación existente")
+  val fragment=fragments[index]
+  val temporary=File.createTempFile("regeneration-",".wav",parts)
+  try {
+   report(ConversionStage.GENERATING,completed=0,total=1)
+   openNeuralVoice(this,sid,settings.second,settings.first).use {
+    it.generateSegment(fragment.text,temporary,reference?.first,reference?.second ?: 0,fragment.speaker,fragment.cue,
+     job.retake,::checkActive)
+   }
+   checkActive()
+   review.publish(temporary)
+   report(ConversionStage.REVIEW,detail=job.retake.label,completed=1,total=1)
+  } finally { temporary.delete() }
+ }
+
+ private fun applyFragment(folder:File,parts:File,total:Int,review:FragmentReview,wav:File,mp3:File) {
+  val pauses=File(parts,"progressive-pauses").readLines().map(String::toInt)
+  require(pauses.size==total && pauses.all { it in 0..10_000 }) { "Las pausas originales no están disponibles" }
+  val oldLength=requireNotNull(neuralWavDuration(review.original))
+  val newLength=requireNotNull(neuralWavDuration(review.candidate))
+  val original=(0 until total).map { index ->
+   checkActive()
+   val file=File(parts,"$index.wav")
+   require(reusableFragment(file,File(parts,"$index.done"))) { "Hay fragmentos incompletos en la grabación" }
+   file
+  }
+  val source=original.mapIndexed { index,file -> if(index==review.index) review.candidate else file }
+  val adaptive=File(parts,ADAPTIVE_PAUSE_MARKER).isFile
+  val previousPauses=effectivePauses(original,pauses,adaptive)
+  val updatedPauses=effectivePauses(source,pauses,adaptive)
+  val streamStart=original.take(review.index).sumOf { requireNotNull(neuralWavDuration(it)).toLong() }
+  val prefix=streamStart+previousPauses.take(review.index).sumOf(Int::toLong)
+  require(prefix<=Int.MAX_VALUE)
+  val preceding=review.index-1
+  val oldBefore=previousPauses.getOrElse(preceding) { 0 }
+  val newBefore=updatedPauses.getOrElse(preceding) { 0 }
+  val oldAfter=if(review.index<original.lastIndex) previousPauses[review.index] else 0
+  val newAfter=if(review.index<original.lastIndex) updatedPauses[review.index] else 0
+  val staged=RecordingReplacement.stage(folder)
+  try {
+   val updatedWav=File(staged,"new.wav")
+   val updatedMp3=File(staged,"new.mp3")
+   report(ConversionStage.JOINING)
+   mergePcmWav(source,updatedWav,updatedPauses,::checkActive)
+   report(ConversionStage.ENCODING)
+   Mp3Encoder.encode(updatedWav,updatedMp3)
+   val newPart=File(staged,"new-part.wav")
+   review.candidate.copyTo(newPart)
+   val checksum=File(staged,"new-part.done").apply { writeText(fragmentDigest(newPart)) }
+   require(review.verify())
+   checkActive()
+   RecordingReplacement.publish(folder,staged,listOf(
+    updatedWav to wav,updatedMp3 to mp3,newPart to review.original,checksum to File(parts,"${review.index}.done")
+   ))
+   val preferences=getSharedPreferences(PLAYBACK_PREFS,MODE_PRIVATE)
+   val editor=preferences.edit()
+   fun adjusted(position:Int)=remapRetakePosition(position,prefix.toInt(),oldLength,newLength,oldBefore,newBefore,oldAfter,newAfter)
+   for(file in listOf(wav,mp3)) {
+    val position=PlaybackService.positionKey(file)
+    if(preferences.contains(position)) editor.putInt(position,adjusted(preferences.getInt(position,0)))
+    val key="audioMarks:${file.absolutePath}"
+    preferences.getStringSet(key,null)?.let { marks ->
+     editor.putStringSet(key,marks.map { value -> value.toIntOrNull()?.let(::adjusted)?.toString() ?: value }.toSet())
     }
    }
-   require(total<=0xffffffffL-36)
-   dst.seek(0);dst.writeBytes("RIFF");dst.writeInt(Integer.reverseBytes((total+36).toInt()));dst.writeBytes("WAVEfmt ");dst.writeInt(Integer.reverseBytes(16));dst.write(format!!);dst.writeBytes("data");dst.writeInt(Integer.reverseBytes(total.toInt()))
-  }
-  require(tmp.renameTo(out)){"No se pudo guardar WAV"}
+   val progressive="progressive:${folder.name}:${parts.name}"
+   if(preferences.contains("$progressive:merged")) editor.putInt("$progressive:merged",
+    adjusted(preferences.getInt("$progressive:merged",0)))
+   if(preferences.contains(progressive)) {
+    editor.putInt(progressive,remapFragmentPosition(preferences.getInt(progressive,0),streamStart.toInt(),oldLength,newLength))
+   }
+   editor.apply()
+  } finally { RecordingReplacement.cleanUnpublished(staged) }
  }
- override fun onDestroy(){interrupted=true;tts?.shutdown();if(lock?.isHeld==true)lock?.release();super.onDestroy()}
+
+ companion object {
+  internal const val CANCEL = "com.voxnatural.app.conversion.CANCEL"
+  @Volatile internal var nightArmed=false
+   private set
+  internal const val RUN_NIGHT = "com.voxnatural.app.conversion.RUN_NIGHT"
+  internal const val STOP_NIGHT = "com.voxnatural.app.conversion.STOP_NIGHT"
+  internal const val RUN_QUEUE = "com.voxnatural.app.conversion.RUN_QUEUE"
+  internal const val RUN_ENDURANCE = "com.voxnatural.app.conversion.RUN_ENDURANCE"
+  internal const val PAUSE = "com.voxnatural.app.conversion.PAUSE"
+ }
+ override fun onDestroy() {
+  interrupted=true
+  drainQueue=false
+  nightArmed=false
+  handler.removeCallbacks(waitForConditions)
+  tts?.shutdown()
+  if(lock?.isHeld==true) lock?.release()
+  super.onDestroy()
+ }
 }

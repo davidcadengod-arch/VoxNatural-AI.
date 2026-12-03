@@ -1,0 +1,3447 @@
+{
+  "source": "Hugging Face API /api/models/<id>?blobs=true",
+  "observed": "2026-11-29",
+  "notes": "Immutable revisions. Hub hashes describe upstream files. They were compared to downloaded bytes only where documented. Sizes of alternate exports are not additive for installation.",
+  "models": [
+    {
+      "repository": "Arm/qwen3-tts-0-6b-base-mix-precision",
+      "revision": "bb0f32639c3d262a1018ec41a07a7a8bb047c81c",
+      "source": "https://huggingface.co/Arm/qwen3-tts-0-6b-base-mix-precision/tree/bb0f32639c3d262a1018ec41a07a7a8bb047c81c",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 308,
+          "git_blob_id": "eb544a18bd2f399560b29db12a51a98f326d059f"
+        },
+        {
+          "path": ".gitignore",
+          "bytes": 1513,
+          "git_blob_id": "44968f69f9de66185ad176f8ea51ccb2224f78a1"
+        },
+        {
+          "path": "README.md",
+          "bytes": 8244,
+          "git_blob_id": "fc4087fda6df5ca6a35ba9aff2224e3b4979f069"
+        },
+        {
+          "path": "SHA256SUMS",
+          "bytes": 4039,
+          "git_blob_id": "aa3dc297fcc15d1407db858918f07e2e817a32fc"
+        },
+        {
+          "path": "assets/fast_speaker.txt",
+          "bytes": 103,
+          "git_blob_id": "e475536eda03412c1cc620c68a2e39eaeacbb237"
+        },
+        {
+          "path": "assets/fast_speaker.wav",
+          "bytes": 775738,
+          "hub_sha256": "480f55f41c71c3d79c2a9acc48f0bfb3c5a46222e6e9ebf3e2888e93501a6b5c"
+        },
+        {
+          "path": "assets/languages_to_token_ids.json",
+          "bytes": 452,
+          "git_blob_id": "45038b459e42b0771fc19b27ffa4c99a2938285e"
+        },
+        {
+          "path": "assets/qwen3_tts_variants.json",
+          "bytes": 177,
+          "git_blob_id": "80f83bb2e7d50b3f578a771bb46df7d75c4c5cf5"
+        },
+        {
+          "path": "benchmarks/qwen3-tts-base-vivo-x300-baseline.yaml",
+          "bytes": 1023,
+          "git_blob_id": "38d541b4ef84d100b86a94fb8980c740a17d8182"
+        },
+        {
+          "path": "benchmarks/qwen3-tts-base-vivo-x300.yaml",
+          "bytes": 1051,
+          "git_blob_id": "2551dfec190a01680f2dfc19447532f046257634"
+        },
+        {
+          "path": "code_pred_group_lookup_float32.tflite",
+          "bytes": 125831536,
+          "hub_sha256": "f5eff2015b124e461abd99e56286f2e0f71bbccca4c14bf2fafd20ea10f897d3"
+        },
+        {
+          "path": "code_pred_post_group10_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "c0d457a82b0024f7b8e26cd993570a4201e573103e4250253387fc09d6b5b8ac"
+        },
+        {
+          "path": "code_pred_post_group11_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "575b3a10ee9f3ecd6f562e5dc0d582858da6a2d88e56ef930ab8607abbc493e8"
+        },
+        {
+          "path": "code_pred_post_group12_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "505cd361d82b3365b4bbc96453b54e26b6beed08db84d77a2ab3e0e6d386ac10"
+        },
+        {
+          "path": "code_pred_post_group13_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "1c20a7c621922c49d565dc3eaf0076b27d706553124d079860a8036bdc4b2c80"
+        },
+        {
+          "path": "code_pred_post_group14_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "ad8b4a0aa73c88614ff42553cf7a088a781be1823845d4f3ee7259bf3e6905f3"
+        },
+        {
+          "path": "code_pred_post_group15_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "567f6ed3c8ca95e1ed820d5ae65e9551f8030c3bdb735b186432d4ca46e3db60"
+        },
+        {
+          "path": "code_pred_post_group1_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "555d51252c376d8a73ca550651b953c9679c3a4e463e1864e93bbf9780f33718"
+        },
+        {
+          "path": "code_pred_post_group2_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "69bd052366e70359bdbb818c73f3f951b3bfff9b9daaba2a7852f7f5e406aa8b"
+        },
+        {
+          "path": "code_pred_post_group3_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "7ec5190fb7f3719ea3b09824562e4dd34a9ab2c42011fa9720de9477e299e812"
+        },
+        {
+          "path": "code_pred_post_group4_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "51bdfa844bf94888bec03f5e4e920d128a2632e6c0cdfd58021f0560397108a9"
+        },
+        {
+          "path": "code_pred_post_group5_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "9aa3056b604d4d316de7a8541a11cb03bd40f27240a22a0a99c62e0485522ebf"
+        },
+        {
+          "path": "code_pred_post_group6_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "24127b2012ec0b0d6c5b08278b00da217c82bad81216766e0ac2458e46ed5282"
+        },
+        {
+          "path": "code_pred_post_group7_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "13ae14289db3649910f7ee381f32a893c1587f605f6d0110f4a8c77a2eb0a5cb"
+        },
+        {
+          "path": "code_pred_post_group8_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "f0c6f15dd07b37cb39fc73540241f5bdb163343f51caf9047572e805bf40a62a"
+        },
+        {
+          "path": "code_pred_post_group9_float32.tflite",
+          "bytes": 16779000,
+          "hub_sha256": "f3a14df44886d4efb8e86a0c312b951863206eea8a81a32b15a6ea1f74a5b4fc"
+        },
+        {
+          "path": "code_predictor_q8_0.gguf",
+          "bytes": 88103008,
+          "hub_sha256": "4d067b1f254e140338bda6168dcf39316dcb6d5e2fbeefb36841ed9492bde914"
+        },
+        {
+          "path": "codec_emb.onnx",
+          "bytes": 12584707,
+          "hub_sha256": "5e33cf145228032b1c3cfe0489f1a6a36b88481228fac7cc1850f62ce480e92e"
+        },
+        {
+          "path": "mel_spectrogram.onnx",
+          "bytes": 275928,
+          "hub_sha256": "61c0362008c182473df36c9b66349e9832ba4772fc9ca38fde7185d34b81345a"
+        },
+        {
+          "path": "metadata.yaml",
+          "bytes": 808,
+          "git_blob_id": "3e28760de92409d893dc7ae9ca9fd04b35d4e8a9"
+        },
+        {
+          "path": "qwen3_tts_base_en_manifest.json",
+          "bytes": 18640,
+          "git_blob_id": "7d8449688646fdaa41c7a7b1e2d8828dc8fcfe2c"
+        },
+        {
+          "path": "qwen3_tts_base_es_manifest.json",
+          "bytes": 18640,
+          "git_blob_id": "fccda522e15ec25023c612d22b389a3d28e14edf"
+        },
+        {
+          "path": "qwen3_tts_base_fr_manifest.json",
+          "bytes": 18639,
+          "git_blob_id": "57365ed5ef2661e0dbd5d4a8fa4c15cca926addc"
+        },
+        {
+          "path": "qwen3_tts_base_it_manifest.json",
+          "bytes": 18640,
+          "git_blob_id": "9bb1813b878b95b7aa896c06c06778244a25107b"
+        },
+        {
+          "path": "qwen3_tts_base_ko_manifest.json",
+          "bytes": 18639,
+          "git_blob_id": "da77246e733bfec26f8e725cc2880438615b42f7"
+        },
+        {
+          "path": "qwen3_tts_base_zh_manifest.json",
+          "bytes": 18640,
+          "git_blob_id": "e2b4444564bbe6f2b7498ec6bda7709f64a0d490"
+        },
+        {
+          "path": "speech_decoder_4_post_lc2_conv1x1_as_fc_fc_f32_dw_fp16_no_tconv.tflite",
+          "bytes": 296057944,
+          "hub_sha256": "1e5ffd44348edba35540f7ee204c2da8806a0de1f5244bdfde2cf70c8c29cd7d"
+        },
+        {
+          "path": "speech_decoder_4_pre_litert.tflite",
+          "bytes": 43028928,
+          "hub_sha256": "b471410f4414f2110413683e207b078ff3151978424dc66a30ca95e44b3e2dd8"
+        },
+        {
+          "path": "speech_decoder_main_pytorch.gguf",
+          "bytes": 117485280,
+          "hub_sha256": "0b2336d5fefea727c3a0298670b1da59168eb3335010dfc8a0fbfe17ade37c87"
+        },
+        {
+          "path": "speech_tokenizer_encoder_48000_float32.tflite",
+          "bytes": 220097084,
+          "hub_sha256": "8a927a563ab6f8f2e5b63b85630c0be171b4238e2c437bf806464dcdb081323f"
+        },
+        {
+          "path": "spk_encoder.pte",
+          "bytes": 35572352,
+          "hub_sha256": "e5e666e2abd294f0f3e390ca0a924b9792a5ce398fd8db27542c8de66077228e"
+        },
+        {
+          "path": "talker_q8_0.gguf",
+          "bytes": 484194560,
+          "hub_sha256": "ff3ac2108d364e34c16688b22bc6d4c4238fbfb5991ae5fe9bdc89c7fb390d91"
+        },
+        {
+          "path": "text_emb_proj.onnx",
+          "bytes": 1269848352,
+          "hub_sha256": "d4af423291eb5b0f6e691038c35fc9ad68aeb4354cbef148904c2af3830754fb"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 11424262,
+          "hub_sha256": "a7d41145c408f3062e824f965be1c29854cd809e111cdf8170aa8b0bcd5d1fab"
+        }
+      ]
+    },
+    {
+      "repository": "KittenML/kitten-tts-2-mini",
+      "revision": "8e89ae2a718ee4bb893c67d67657e520e6112faf",
+      "source": "https://huggingface.co/KittenML/kitten-tts-2-mini/tree/8e89ae2a718ee4bb893c67d67657e520e6112faf",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 194,
+          "git_blob_id": "9db2b871ca6a9169ef56fe037bb24a07b890de58"
+        },
+        {
+          "path": "README.md",
+          "bytes": 7012,
+          "git_blob_id": "924421b921963202eeeb3799c73c3014b70a14c5"
+        },
+        {
+          "path": "config.json",
+          "bytes": 18475,
+          "git_blob_id": "a2805144dd72f838c64ccb2bafb4449eb513ce41"
+        },
+        {
+          "path": "g2p/cmu_misaki_us.json",
+          "bytes": 3418388,
+          "git_blob_id": "d7e24d3f5bd6647a5c0598b33265fc898b5007b7"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/README.md",
+          "bytes": 31,
+          "git_blob_id": "7b95401dc46245ac339fc25059d4a56d90b4cde5"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/config.json",
+          "bytes": 1257,
+          "git_blob_id": "f6f03c4cb8deed1f2ff51ca861b83514854e324e"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/generation_config.json",
+          "bytes": 191,
+          "git_blob_id": "c0710cf2fbcc9bf0e8bf71de6b0a032b6ee2df6e"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/model.safetensors",
+          "bytes": 3011692,
+          "hub_sha256": "dc4a02e62d4fcb4bb4097ecf00db89b8e1a12a549a52ab6adfbba220b80a55c5"
+        },
+        {
+          "path": "kitten_tts_2_mini.onnx",
+          "bytes": 82711386,
+          "hub_sha256": "fa821c1cdd8f7fbfdbd5d1cae0a767673871d62696b85af7db059a9bd26b42d2"
+        },
+        {
+          "path": "kitten_tts_2_mini.safetensors",
+          "bytes": 327115192,
+          "hub_sha256": "b4cbca44add074c66bf0d36e335c55d0a213cd3e69200856617d0d7ed8e1e23e"
+        },
+        {
+          "path": "kitten_tts_2_mini_int4.onnx",
+          "bytes": 47468831,
+          "hub_sha256": "1b81e037d2381934d1c3d13dd63b5cbf7243cf78273d4135b5aa7288ff93d2a8"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 1324,
+          "git_blob_id": "64891dbb22d8636107190c981aafc87a893b9d76"
+        },
+        {
+          "path": "voices_es.npz",
+          "bytes": 6792300,
+          "hub_sha256": "3de943ddab5eeced04a42c732d39152802df01fd94f194181a7bc5bd60d52c3b"
+        }
+      ]
+    },
+    {
+      "repository": "KittenML/kitten-tts-2-nano",
+      "revision": "0843ae614780b04e4260c91b601e374c4b81250d",
+      "source": "https://huggingface.co/KittenML/kitten-tts-2-nano/tree/0843ae614780b04e4260c91b601e374c4b81250d",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 194,
+          "git_blob_id": "9db2b871ca6a9169ef56fe037bb24a07b890de58"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3714,
+          "git_blob_id": "3ced3a2f06b8becd23c47a97e7144cd1d8697e6d"
+        },
+        {
+          "path": "config.json",
+          "bytes": 21108,
+          "git_blob_id": "c4511319d7468588641659c347d127bf7aa540ef"
+        },
+        {
+          "path": "g2p/cmu_misaki_us.json",
+          "bytes": 3418388,
+          "git_blob_id": "d7e24d3f5bd6647a5c0598b33265fc898b5007b7"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/README.md",
+          "bytes": 31,
+          "git_blob_id": "7b95401dc46245ac339fc25059d4a56d90b4cde5"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/config.json",
+          "bytes": 1257,
+          "git_blob_id": "f6f03c4cb8deed1f2ff51ca861b83514854e324e"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/generation_config.json",
+          "bytes": 191,
+          "git_blob_id": "c0710cf2fbcc9bf0e8bf71de6b0a032b6ee2df6e"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/model.safetensors",
+          "bytes": 3011692,
+          "hub_sha256": "dc4a02e62d4fcb4bb4097ecf00db89b8e1a12a549a52ab6adfbba220b80a55c5"
+        },
+        {
+          "path": "kitten_tts_2_nano_de.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "ca09996f77955c3c50ac7713f4660fb1c4aa7c691a2db97ad4161942fd1127f6"
+        },
+        {
+          "path": "kitten_tts_2_nano_de.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "1d428be4048442294dd71e293e866a7f53dbb1c5a97d1bbca20bc72f2767387e"
+        },
+        {
+          "path": "kitten_tts_2_nano_de_int4.onnx",
+          "bytes": 8832665,
+          "hub_sha256": "74597d6263a5643563fcedbba72b718935524905926cf265d7763746b4799c87"
+        },
+        {
+          "path": "kitten_tts_2_nano_en.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "3a63a18b3f5cb1dbd99d7f53cb60fdb995e23a21e98d21f9f32d378668dab98e"
+        },
+        {
+          "path": "kitten_tts_2_nano_en.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "fbc62944a26767ac019fddd5cd1eda54005c6c5c1ab6e6cd7ece61b567d8c0a7"
+        },
+        {
+          "path": "kitten_tts_2_nano_en_int4.onnx",
+          "bytes": 8832023,
+          "hub_sha256": "f6a5c905c0cdc079c224dd569e934dd7aa1a3fd10b045624b34d3128779c21c2"
+        },
+        {
+          "path": "kitten_tts_2_nano_es.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "7efddfea453df71990aa8f89ba2cebb9d2e5cdba87175055cbb6af5e1079e9fa"
+        },
+        {
+          "path": "kitten_tts_2_nano_es.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "619c7f6f2c99e957954d70d8d2cfa365fed853797c7bbcf118234055b32bb0c3"
+        },
+        {
+          "path": "kitten_tts_2_nano_es_int4.onnx",
+          "bytes": 8832919,
+          "hub_sha256": "297a4206f32ff99b235916f633cd0b6d9838e0eed2280c2b12b418448c97995c"
+        },
+        {
+          "path": "kitten_tts_2_nano_fr.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "8fa2289b36fc15108801997a76df3c36c57cfc922c6b0276aa97e75299f904c6"
+        },
+        {
+          "path": "kitten_tts_2_nano_fr.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "222abfd2c8dbdd757c58baf35f2648e36029a47693bf70d3c8d165124d08869b"
+        },
+        {
+          "path": "kitten_tts_2_nano_fr_int4.onnx",
+          "bytes": 8832919,
+          "hub_sha256": "0220989ea1ce4418ea12215d3ab00c77e7718df723db3671b3bf52ae1d40f332"
+        },
+        {
+          "path": "kitten_tts_2_nano_hi.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "6345d5d67974741e7e6c60f3e90bb0df0785ee759c439150755f32b5c7e138b3"
+        },
+        {
+          "path": "kitten_tts_2_nano_hi.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "67a005eae248fb94fdcb095ed03006da57651de0d40e6b6811549e3f7be7a746"
+        },
+        {
+          "path": "kitten_tts_2_nano_hi_int4.onnx",
+          "bytes": 8832665,
+          "hub_sha256": "f3279d0028314d6e3658b80ebbce1dcf28e1f6618925308a25b75315d8870a08"
+        },
+        {
+          "path": "kitten_tts_2_nano_it.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "eb62fe46239893884f0125eb5be738f11727136f861df5881013dbd2a3ff883b"
+        },
+        {
+          "path": "kitten_tts_2_nano_it.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "7b0d41f6890c0e5ec35a99cedfee1956cb7d642afebcb1cb8488d11b20d452f5"
+        },
+        {
+          "path": "kitten_tts_2_nano_it_int4.onnx",
+          "bytes": 8832665,
+          "hub_sha256": "b37da4a620fbe0fd2ac64537e46fa90ce5af27d838cb37d4438f6b47247bfa56"
+        },
+        {
+          "path": "kitten_tts_2_nano_pt.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "e7797db01877d02941b755801161b209884f76648386fffdefb4fd889b550152"
+        },
+        {
+          "path": "kitten_tts_2_nano_pt.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "21e114b0788d9c4b8640e0f3c1b32f39315c98d2a94247ae5b131750891c8e4c"
+        },
+        {
+          "path": "kitten_tts_2_nano_pt_int4.onnx",
+          "bytes": 8832665,
+          "hub_sha256": "5597ba35140af6742793b05be460818bf88782bb6590ed22e7c944b92017436b"
+        },
+        {
+          "path": "kitten_tts_2_nano_ru.onnx",
+          "bytes": 17364795,
+          "hub_sha256": "b65aebabab795be6b1ee59ac351136ae880075807760b3eebc15ce6ce99c48cf"
+        },
+        {
+          "path": "kitten_tts_2_nano_ru.safetensors",
+          "bytes": 67859256,
+          "hub_sha256": "75e98004e18cd78c5b6d791dc2e40a8893881e07bc3d622ed2c3d47894b62b79"
+        },
+        {
+          "path": "kitten_tts_2_nano_ru_int4.onnx",
+          "bytes": 8829593,
+          "hub_sha256": "a699efe6ad0f891e4cb7f79c8c9361dbfac79f8f6fa01748551aa9be46b5c534"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 1313,
+          "git_blob_id": "d480c3e5f5ad4408ac3ddcf6e118feed69e8be3d"
+        },
+        {
+          "path": "voices_es.npz",
+          "bytes": 2089950,
+          "hub_sha256": "e88542f65387a9b00700ba0b65361ac6329cfc35a97386a6cd232267f8e50052"
+        }
+      ]
+    },
+    {
+      "repository": "KittenML/kitten-tts-2-pico",
+      "revision": "a5632deac7d92f6178db814d933eba746a97f2dc",
+      "source": "https://huggingface.co/KittenML/kitten-tts-2-pico/tree/a5632deac7d92f6178db814d933eba746a97f2dc",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 194,
+          "git_blob_id": "9db2b871ca6a9169ef56fe037bb24a07b890de58"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3439,
+          "git_blob_id": "e6e3ef0e26516048d730a466d3e4cce0248d4301"
+        },
+        {
+          "path": "config.json",
+          "bytes": 20304,
+          "git_blob_id": "d0b9b7f6fd723322cb2ad53e5f25949f746e4d59"
+        },
+        {
+          "path": "g2p/cmu_misaki_us.json",
+          "bytes": 3418388,
+          "git_blob_id": "d7e24d3f5bd6647a5c0598b33265fc898b5007b7"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/README.md",
+          "bytes": 31,
+          "git_blob_id": "7b95401dc46245ac339fc25059d4a56d90b4cde5"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/config.json",
+          "bytes": 1257,
+          "git_blob_id": "f6f03c4cb8deed1f2ff51ca861b83514854e324e"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/generation_config.json",
+          "bytes": 191,
+          "git_blob_id": "c0710cf2fbcc9bf0e8bf71de6b0a032b6ee2df6e"
+        },
+        {
+          "path": "g2p/g2p_bart_en_us/model.safetensors",
+          "bytes": 3011692,
+          "hub_sha256": "dc4a02e62d4fcb4bb4097ecf00db89b8e1a12a549a52ab6adfbba220b80a55c5"
+        },
+        {
+          "path": "kitten_tts_2_pico_de.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "882d9b2bb7605751841398a5cc098973ac3c7b062929c22197ba80dbe1c96c51"
+        },
+        {
+          "path": "kitten_tts_2_pico_de.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "f4d760d4a9a419847ef364a8add13b1136fb27cd6183ecf6430e456c8c6de748"
+        },
+        {
+          "path": "kitten_tts_2_pico_de_int4.onnx",
+          "bytes": 3967605,
+          "hub_sha256": "d74476524bc0e241b376544e9f39d2cec34992eb322e451d239161c89f521e4d"
+        },
+        {
+          "path": "kitten_tts_2_pico_en.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "1968e082b71154a1e0e64ebea01d659b75683729b23869d021e183364dcd338a"
+        },
+        {
+          "path": "kitten_tts_2_pico_en.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "b3bf0e1381ad0642fc294ccdd8de13009452695571b648b3d30d265a6bcfd5d5"
+        },
+        {
+          "path": "kitten_tts_2_pico_en_int4.onnx",
+          "bytes": 3969655,
+          "hub_sha256": "9751511ba5d5311dd8557967af92bf437f57dfe490bf8a2c135d8f85359b4f58"
+        },
+        {
+          "path": "kitten_tts_2_pico_es.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "ebb705619f5c3aa8e51b5dc18fe197ad2a4eb016137cb1dad1de81593baa7bee"
+        },
+        {
+          "path": "kitten_tts_2_pico_es.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "da50b6a13bdc3180090681eabb3a971887f6158f9207211921cca3be0d0aacdf"
+        },
+        {
+          "path": "kitten_tts_2_pico_es_int4.onnx",
+          "bytes": 3967605,
+          "hub_sha256": "53b72529e05b3bd92c754185cada01b9414947a6795a24540d792dcf2b7ad92c"
+        },
+        {
+          "path": "kitten_tts_2_pico_fr.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "be95ec17285261d8bebdc2781ba3452539cd1e8aaa9b2122aec00d6b56a9aaf4"
+        },
+        {
+          "path": "kitten_tts_2_pico_fr.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "c33ef596048565d58f76e433894967d68d6af8c2c37d5217fdc2dc4f2f140818"
+        },
+        {
+          "path": "kitten_tts_2_pico_fr_int4.onnx",
+          "bytes": 3968631,
+          "hub_sha256": "6932f046d24dcc294c039f4a9b1605e609d66fd764996b9022f67181bbd4615a"
+        },
+        {
+          "path": "kitten_tts_2_pico_hi.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "e3aacac1778262fbd0abc2b20aeb5527d2ca936c35c8f03495c4f303a04f8dbf"
+        },
+        {
+          "path": "kitten_tts_2_pico_hi.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "12430055ddb48c754d534075151cda31fbac5cb3c7c3b9887ad51c8d2ef2fadf"
+        },
+        {
+          "path": "kitten_tts_2_pico_hi_int4.onnx",
+          "bytes": 3968117,
+          "hub_sha256": "a1a010354b3e3f254dcc4a2d63e2059d40c4185023c4fb7fdf042332e2cf4c3b"
+        },
+        {
+          "path": "kitten_tts_2_pico_it.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "2553394631e7216fc4171888c18cfdc075f3658189320c20e3d9706ce795be0d"
+        },
+        {
+          "path": "kitten_tts_2_pico_it.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "0f257bbbd2e9356d119e0a055ccf4db1b072f3ee7e1a91a68368e09971e90574"
+        },
+        {
+          "path": "kitten_tts_2_pico_it_int4.onnx",
+          "bytes": 3967605,
+          "hub_sha256": "815a01b7ab3abdae2b2f862fdb916c345c1ac7d0a676eff3da9c609cdd4211af"
+        },
+        {
+          "path": "kitten_tts_2_pico_pt.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "868599329a26a906c2c77f2a5c1e7e3ebef9be7a2f22c95e5c2d272592c13feb"
+        },
+        {
+          "path": "kitten_tts_2_pico_pt.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "d9169249be86ed76474acfc6271faab70de628916138cc5954232c804b753bfe"
+        },
+        {
+          "path": "kitten_tts_2_pico_pt_int4.onnx",
+          "bytes": 3967605,
+          "hub_sha256": "855485098ed1e5151109b6683358c2a1071308d57e98697a1415ba93a17eed2c"
+        },
+        {
+          "path": "kitten_tts_2_pico_ru.onnx",
+          "bytes": 7953526,
+          "hub_sha256": "14ce38c483fcf234b707422158446d545c9cd07d51d95195297045617d30f41a"
+        },
+        {
+          "path": "kitten_tts_2_pico_ru.safetensors",
+          "bytes": 29000600,
+          "hub_sha256": "6bc45bc826598009bb4e4db772b8e897d12cbfc1d6c5a3373abe1ee722d54c0d"
+        },
+        {
+          "path": "kitten_tts_2_pico_ru_int4.onnx",
+          "bytes": 3966773,
+          "hub_sha256": "cc9f192600bfb54d320aa3e08c0eb214d2d029adff290a6f84b2368d51ee2024"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 1313,
+          "git_blob_id": "d480c3e5f5ad4408ac3ddcf6e118feed69e8be3d"
+        },
+        {
+          "path": "voices_es.npz",
+          "bytes": 2089950,
+          "hub_sha256": "832e908c27bc7f8e63dbd96e2a9b15c8e45c7c67b9fe2aff27435887ea2e7c07"
+        }
+      ]
+    },
+    {
+      "repository": "KittenML/kitten-tts-2",
+      "revision": "c93cb7c271baa51d9ae8204d5277988906f235a2",
+      "source": "https://huggingface.co/KittenML/kitten-tts-2/tree/c93cb7c271baa51d9ae8204d5277988906f235a2",
+      "license_declared": "other",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 11645,
+          "git_blob_id": "27582d5e34849ac4897873115d22e0b7de499dee"
+        },
+        {
+          "path": "LICENSE.md",
+          "bytes": 12462,
+          "git_blob_id": "df215c40ad9418c386e28eae62389ae414ca9c6b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 7088,
+          "git_blob_id": "ed29c819c82cd15f10b24b2eabcf72c74e75f9de"
+        },
+        {
+          "path": "config.json",
+          "bytes": 2435,
+          "git_blob_id": "a19bac33f88e9fa61e13f9f2b018b5766dd6b729"
+        },
+        {
+          "path": "cpp/default/decoder-cuda.pt",
+          "bytes": 534311680,
+          "hub_sha256": "dc0d9588b8e36183f7cb7969353081533b03fe46bfaf8a6040a609ebf3cd444f"
+        },
+        {
+          "path": "cpp/default/decoder.pt",
+          "bytes": 534310697,
+          "hub_sha256": "c67c1a700358695c780c64417328b74f4d6a71f7363df7cdbbcda6133d6096ae"
+        },
+        {
+          "path": "cpp/default/voices.json",
+          "bytes": 96939292,
+          "hub_sha256": "216b2432eed1d46169bcfd19ab8f15cc1695b3120825c6dbbd9b66e128754ee8"
+        },
+        {
+          "path": "cpp/model-tq2_1.gguf",
+          "bytes": 1029076832,
+          "hub_sha256": "c6ad7ee1dbda3fd7a2b3dc3b8b1689f4687f761b7bd6509569b5592f543548f7"
+        },
+        {
+          "path": "cpp/student_w4/decoder-cuda.pt",
+          "bytes": 312339684,
+          "hub_sha256": "7d815b39c27defc8f4d1007320436d7ccf36de9619ae17c1086f6845b42ac38e"
+        },
+        {
+          "path": "cpp/student_w4/decoder.pt",
+          "bytes": 312339253,
+          "hub_sha256": "47ea803ad46a87f876c1b3b02f05e93dad15e4d2b58eafeb34884f52cdec0268"
+        },
+        {
+          "path": "cpp/student_w4/voices.json",
+          "bytes": 41084348,
+          "hub_sha256": "5aa77686471a5fedfb6452322bce06d8bfdec8af33329aa24f450b9d71918d8b"
+        },
+        {
+          "path": "cpp/student_w8/decoder.pt",
+          "bytes": 312339253,
+          "hub_sha256": "b5839b2c0aa12e907727383a9443dcc3bbe6912f0a4fd24a076ee9bad4457e5f"
+        },
+        {
+          "path": "cpp/student_w8/voices.json",
+          "bytes": 13531605,
+          "hub_sha256": "947d3f85da00e6b9f591c456cf5dd14efcb16b2b5cf3418bc6ecc8a540a027b4"
+        },
+        {
+          "path": "decoders/student_w4.pt",
+          "bytes": 38817934,
+          "hub_sha256": "7e585c64b6e0d220c155b0a8ff2d3c1446e1c7b2c59800c38a11dc5aaf270560"
+        },
+        {
+          "path": "lm/added_tokens.json",
+          "bytes": 157239,
+          "git_blob_id": "6f8190293e73db87f49e1b22075a394b83649664"
+        },
+        {
+          "path": "lm/config.json",
+          "bytes": 1359,
+          "git_blob_id": "5260e728ab23bdd35a8b0887fcc63ce0fa266c6d"
+        },
+        {
+          "path": "lm/generation_config.json",
+          "bytes": 214,
+          "git_blob_id": "9e289a1aca21d66f216b0912f192963e60ff573e"
+        },
+        {
+          "path": "lm/merges.txt",
+          "bytes": 1671853,
+          "git_blob_id": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+        },
+        {
+          "path": "lm/model-ternary.safetensors",
+          "bytes": 954467780,
+          "hub_sha256": "ca8b3b79f405d809829691fce021d17ed8f80c48725ed58e3be619e2a5a2098e"
+        },
+        {
+          "path": "lm/model-tl2-emb4.safetensors",
+          "bytes": 492114403,
+          "hub_sha256": "af447d02ae92ea14c733c45bbb8fb740e14efeff1643583482b5a5cd3dc5301d"
+        },
+        {
+          "path": "lm/model.safetensors",
+          "bytes": 3469120704,
+          "hub_sha256": "cb2abc13a252b0974da5af007b51f7c1dbc90b607887222868ff783c707ca6f8"
+        },
+        {
+          "path": "lm/special_tokens_map.json",
+          "bytes": 450,
+          "git_blob_id": "17e42897ef5c81628a3fcfb7b43a115a9089ea35"
+        },
+        {
+          "path": "lm/tokenizer.json",
+          "bytes": 12649770,
+          "hub_sha256": "99644fcf19a9aff57b247b4e56fffe878c65d9c230d21a46caf9acf8f54d31d7"
+        },
+        {
+          "path": "lm/tokenizer_config.json",
+          "bytes": 1166768,
+          "git_blob_id": "939c4e6e7db743a6b790a8f18e3be4c4d4d73ea6"
+        },
+        {
+          "path": "lm/vocab.json",
+          "bytes": 2776833,
+          "git_blob_id": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        },
+        {
+          "path": "speaker/LICENSE",
+          "bytes": 1061,
+          "git_blob_id": "e5e0c2daded4524693e062d3e4fd016bbfb9a308"
+        },
+        {
+          "path": "speaker/model.safetensors",
+          "bytes": 17418240,
+          "hub_sha256": "c435292860671aa96e94bd19fcea055241c8ef05548e1e441a659b2bfd79fad5"
+        }
+      ]
+    },
+    {
+      "repository": "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX",
+      "revision": "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae",
+      "source": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/tree/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1782,
+          "git_blob_id": "86321a52db0cd0b88e640644cc9bd0dda6875ed3"
+        },
+        {
+          "path": "README.md",
+          "bytes": 4892,
+          "git_blob_id": "46f3d445b16e8a283dd62fc9bdeec8aa35a59337"
+        },
+        {
+          "path": "codec_browser_onnx_meta.json",
+          "bytes": 17036,
+          "git_blob_id": "886953a56489516b847b7c1c953bde063eb78faa"
+        },
+        {
+          "path": "moss_audio_tokenizer_decode_full.onnx",
+          "bytes": 681902,
+          "hub_sha256": "0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac"
+        },
+        {
+          "path": "moss_audio_tokenizer_decode_shared.data",
+          "bytes": 44198912,
+          "hub_sha256": "e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad"
+        },
+        {
+          "path": "moss_audio_tokenizer_decode_step.onnx",
+          "bytes": 351400,
+          "hub_sha256": "9527c86a29e1837edec1f74db57d5eeaadb3a715af3382703566460afed25855"
+        },
+        {
+          "path": "moss_audio_tokenizer_encode.data",
+          "bytes": 44507136,
+          "hub_sha256": "aa751265b2bab2887eac224484546b194875aa7494b607115439b3dc6b228a2c"
+        },
+        {
+          "path": "moss_audio_tokenizer_encode.onnx",
+          "bytes": 815775,
+          "hub_sha256": "eadea4a645abdcf98714c7aead122ee2ce7da6e080f9f80b977cd1ca8e19473a"
+        }
+      ]
+    },
+    {
+      "repository": "OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX",
+      "revision": "1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+      "source": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/tree/1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1782,
+          "git_blob_id": "86321a52db0cd0b88e640644cc9bd0dda6875ed3"
+        },
+        {
+          "path": "README.md",
+          "bytes": 6277,
+          "git_blob_id": "ab86715f2351efcbb123ddbaa412e867d268b24c"
+        },
+        {
+          "path": "browser_poc_manifest.json",
+          "bytes": 503354,
+          "git_blob_id": "8a04b980c3b9ea2f56747650ea255efe421ada38"
+        },
+        {
+          "path": "moss_tts_decode_step.onnx",
+          "bytes": 291483,
+          "hub_sha256": "698cbc2fc1c2feca16e5895614ed52bbb32ded10f236c076f477b2e69abf32d8"
+        },
+        {
+          "path": "moss_tts_global_shared.data",
+          "bytes": 440813568,
+          "hub_sha256": "bce8312c3df6a44545302cae229b61054fe0672e0b252ba59cba47adeed831dc"
+        },
+        {
+          "path": "moss_tts_local_cached_step.onnx",
+          "bytes": 53685,
+          "hub_sha256": "aa9035fefc1c138a951a8bcfc0374fb03a25f1ece67f7f7f53bce349b84a1dd5"
+        },
+        {
+          "path": "moss_tts_local_decoder.onnx",
+          "bytes": 49231,
+          "hub_sha256": "51aa754301b38550a5f9adda0ad93bd3dc95819afb511e6dcabf4a90b345a454"
+        },
+        {
+          "path": "moss_tts_local_fixed_sampled_frame.onnx",
+          "bytes": 471262,
+          "hub_sha256": "40cdb00efc171c450cf91468e01429caa41b0252222cd308e978f58fe354afa8"
+        },
+        {
+          "path": "moss_tts_local_shared.data",
+          "bytes": 229678080,
+          "hub_sha256": "bae7782032c0fb12490ab42afe009f87ae6c75a0f0596fc7b5c08e4d5ee93916"
+        },
+        {
+          "path": "moss_tts_prefill.onnx",
+          "bytes": 283305,
+          "hub_sha256": "d56126dcd0574c2f15d98fc6b35eda68d0386b5bd9c5e38e28548d6f2ea8f3db"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 470897,
+          "hub_sha256": "c353ee1479b536bf414c1b247f5542b6607fb8ae91320e5af1781fee200fddff"
+        },
+        {
+          "path": "tts_browser_onnx_meta.json",
+          "bytes": 4487,
+          "git_blob_id": "883597607ce139b2c4871468396af2c088ed2fe0"
+        }
+      ]
+    },
+    {
+      "repository": "OpenMOSS-Team/MOSS-TTS-Nano-100M",
+      "revision": "06763950eac213fec40672af7aed85b025716a59",
+      "source": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M/tree/06763950eac213fec40672af7aed85b025716a59",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1602,
+          "git_blob_id": "c14ae7f3c9fe1809b042eb210db348f918b54c2e"
+        },
+        {
+          "path": ".gitignore",
+          "bytes": 11,
+          "git_blob_id": "ed8ebf583f771da9150c35db3955987b7d757904"
+        },
+        {
+          "path": "README.md",
+          "bytes": 10818,
+          "git_blob_id": "046017317ad951f05b6e2e60bcdbf4c82089a275"
+        },
+        {
+          "path": "__init__.py",
+          "bytes": 800,
+          "git_blob_id": "d1a2dbc993c113fe412ffa450c5f6746a44fbbc9"
+        },
+        {
+          "path": "assets/images/OpenMOSS_Logo.png",
+          "bytes": 31912,
+          "hub_sha256": "1693063e8714371ed4b04046d49173d120ce8c42d29168dd148afc555cb919d3"
+        },
+        {
+          "path": "assets/images/arch_moss_audio_tokenizer_nano.png",
+          "bytes": 173786,
+          "hub_sha256": "2975096ead35b386724868a86a79de46a044eea2cbb815fb75b16f8ac9511db4"
+        },
+        {
+          "path": "assets/images/concept.png",
+          "bytes": 2233281,
+          "hub_sha256": "18c079211d63da4e3bc622d49c72ecb96d0f5f078fc912fb5f29065cd4ad3a5f"
+        },
+        {
+          "path": "assets/images/mosi-logo.png",
+          "bytes": 25248,
+          "hub_sha256": "d83a75af3f1822ea51f8c5ee07df5de580d7edc734924a4ca706b1856878fcfe"
+        },
+        {
+          "path": "assets/images/wechat.jpg",
+          "bytes": 11066,
+          "hub_sha256": "d14f8415797dbf747bf2236eb6a5f7d3ece7d5b6ba26f090b05f2e59e4a8b8bd"
+        },
+        {
+          "path": "config.json",
+          "bytes": 5210,
+          "git_blob_id": "4404cf3df25cd71a3ac700142d4e87822f4a92e1"
+        },
+        {
+          "path": "configuration_moss_tts_nano.py",
+          "bytes": 5033,
+          "git_blob_id": "11bddc1ae3321d521dead62f459234a0a39d860a"
+        },
+        {
+          "path": "gpt2_decoder.py",
+          "bytes": 26647,
+          "git_blob_id": "091ab40301b158a22eee797b04af19bb86a47f52"
+        },
+        {
+          "path": "modeling_moss_tts_nano.py",
+          "bytes": 110984,
+          "git_blob_id": "b9db358fbe00d0795db5561536d00f2180149121"
+        },
+        {
+          "path": "prompting.py",
+          "bytes": 2727,
+          "git_blob_id": "12f7855e1da446a91cc2584b5e95203598536dc0"
+        },
+        {
+          "path": "pytorch_model.bin",
+          "bytes": 234693095,
+          "hub_sha256": "24003f2f11ac8a2cbf70514db2d8f1c02fb451aa6b3c0bffc9da09f31cd7caa5"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 552,
+          "git_blob_id": "a782b2f1cdab4d0bacb2dc0f85d02c4b1e31f0bd"
+        },
+        {
+          "path": "tokenization_moss_tts_nano.py",
+          "bytes": 3558,
+          "git_blob_id": "d0a5e1e1201934f9c71595eab33238b8b2307295"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 470897,
+          "hub_sha256": "c353ee1479b536bf414c1b247f5542b6607fb8ae91320e5af1781fee200fddff"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 1140,
+          "git_blob_id": "38fef7d518a51e58b1294c857049a15197a77457"
+        }
+      ]
+    },
+    {
+      "repository": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+      "revision": "5d83992436eae1d760afd27aff78a71d676296fc",
+      "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base/tree/5d83992436eae1d760afd27aff78a71d676296fc",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 914643008,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3640,
+          "git_blob_id": "50931da8c9b34f7233394b5c3063a47ef3285acf"
+        },
+        {
+          "path": "config.json",
+          "bytes": 4494,
+          "git_blob_id": "4e923f500f5c3eeb78d44072e7049b28817c2e04"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 245,
+          "git_blob_id": "1872b16d4535564abf2db5d6debe6cddd82b7f2e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671839,
+          "git_blob_id": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 1829344272,
+          "hub_sha256": "180b3b10eb1c9f1b4db7806d5475bae3071c0243c299d49926bab1da3b6946f6"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 127,
+          "git_blob_id": "0525dd953bb9241912f7147666f0d535165d5d4f"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "bytes": 2336,
+          "git_blob_id": "06cc8dc4c5ec8a1929086b71b98c313020d9268b"
+        },
+        {
+          "path": "speech_tokenizer/configuration.json",
+          "bytes": 76,
+          "git_blob_id": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "bytes": 682293092,
+          "hub_sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        },
+        {
+          "path": "speech_tokenizer/preprocessor_config.json",
+          "bytes": 234,
+          "git_blob_id": "ba40914f4f49ab98a8ca545d4892ef7291a39592"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7344,
+          "git_blob_id": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "git_blob_id": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        }
+      ]
+    },
+    {
+      "repository": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+      "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+      "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/tree/85e237c12c027371202489a0ec509ded67b5e4b5",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 905788672,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3263,
+          "git_blob_id": "ed613da23a5e133a506b13b79055854938b9e67c"
+        },
+        {
+          "path": "config.json",
+          "bytes": 4908,
+          "git_blob_id": "5e8d5fc100536984e3a89bd87ef08e59e322b29b"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 245,
+          "git_blob_id": "1872b16d4535564abf2db5d6debe6cddd82b7f2e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671839,
+          "git_blob_id": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 1811626576,
+          "hub_sha256": "bc3c7e785eb961179c25450d1acff03f839e0002f2f3a5aeb67b5735c0fa2adb"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 127,
+          "git_blob_id": "0525dd953bb9241912f7147666f0d535165d5d4f"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "bytes": 2336,
+          "git_blob_id": "06cc8dc4c5ec8a1929086b71b98c313020d9268b"
+        },
+        {
+          "path": "speech_tokenizer/configuration.json",
+          "bytes": 76,
+          "git_blob_id": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "bytes": 682293092,
+          "hub_sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        },
+        {
+          "path": "speech_tokenizer/preprocessor_config.json",
+          "bytes": 234,
+          "git_blob_id": "ba40914f4f49ab98a8ca545d4892ef7291a39592"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7344,
+          "git_blob_id": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "git_blob_id": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        }
+      ]
+    },
+    {
+      "repository": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+      "revision": "fd4b254389122332181a7c3db7f27e918eec64e3",
+      "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base/tree/fd4b254389122332181a7c3db7f27e918eec64e3",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 1928677440,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 57817,
+          "git_blob_id": "ec53071d0e37736a91918b25b201080ba7776be4"
+        },
+        {
+          "path": "config.json",
+          "bytes": 4494,
+          "git_blob_id": "81b57e8e790c07e8fa7f82d8bdfd7574d485c396"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 245,
+          "git_blob_id": "1872b16d4535564abf2db5d6debe6cddd82b7f2e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671839,
+          "git_blob_id": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 3857413744,
+          "hub_sha256": "38fc7fc51c5e776e840414b6fd443962e9411b9654888fd7913e4da643cb857c"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 127,
+          "git_blob_id": "0525dd953bb9241912f7147666f0d535165d5d4f"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "bytes": 2336,
+          "git_blob_id": "06cc8dc4c5ec8a1929086b71b98c313020d9268b"
+        },
+        {
+          "path": "speech_tokenizer/configuration.json",
+          "bytes": 76,
+          "git_blob_id": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "bytes": 682293092,
+          "hub_sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        },
+        {
+          "path": "speech_tokenizer/preprocessor_config.json",
+          "bytes": 234,
+          "git_blob_id": "ba40914f4f49ab98a8ca545d4892ef7291a39592"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7344,
+          "git_blob_id": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "git_blob_id": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        }
+      ]
+    },
+    {
+      "repository": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+      "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+      "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/tree/0c0e3051f131929182e2c023b9537f8b1c68adfe",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 1916676352,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 57846,
+          "git_blob_id": "7fbce7d50243a423bf0af98fe5b1b11453dbf38e"
+        },
+        {
+          "path": "config.json",
+          "bytes": 4908,
+          "git_blob_id": "95d74b20b7485f5dfa09d05988d6c606ec226811"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 245,
+          "git_blob_id": "1872b16d4535564abf2db5d6debe6cddd82b7f2e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671839,
+          "git_blob_id": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 3833402552,
+          "hub_sha256": "38b1d5971bdbd982b561cccec982669a53b0537c3cf5e9bd4778ed07bb2f5137"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 127,
+          "git_blob_id": "0525dd953bb9241912f7147666f0d535165d5d4f"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "bytes": 2336,
+          "git_blob_id": "06cc8dc4c5ec8a1929086b71b98c313020d9268b"
+        },
+        {
+          "path": "speech_tokenizer/configuration.json",
+          "bytes": 76,
+          "git_blob_id": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "bytes": 682293092,
+          "hub_sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        },
+        {
+          "path": "speech_tokenizer/preprocessor_config.json",
+          "bytes": 234,
+          "git_blob_id": "ba40914f4f49ab98a8ca545d4892ef7291a39592"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7344,
+          "git_blob_id": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "git_blob_id": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        }
+      ]
+    },
+    {
+      "repository": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+      "revision": "5ecdb67327fd37bb2e042aab12ff7391903235d3",
+      "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign/tree/5ecdb67327fd37bb2e042aab12ff7391903235d3",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 1916676352,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3214,
+          "git_blob_id": "7474784d52d29a8d370e1d6bbd6044a7af61e3e8"
+        },
+        {
+          "path": "config.json",
+          "bytes": 4421,
+          "git_blob_id": "2c2c027c574a85c0d5a5d48e3cfed1a8a051ff9d"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 245,
+          "git_blob_id": "1872b16d4535564abf2db5d6debe6cddd82b7f2e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671839,
+          "git_blob_id": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 3833402552,
+          "hub_sha256": "391e8db219f292c515297cdceeb43e4eae67cdde35fa57e79a6a8a532fca0522"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 127,
+          "git_blob_id": "0525dd953bb9241912f7147666f0d535165d5d4f"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "bytes": 2336,
+          "git_blob_id": "06cc8dc4c5ec8a1929086b71b98c313020d9268b"
+        },
+        {
+          "path": "speech_tokenizer/configuration.json",
+          "bytes": 76,
+          "git_blob_id": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "bytes": 682293092,
+          "hub_sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        },
+        {
+          "path": "speech_tokenizer/preprocessor_config.json",
+          "bytes": 234,
+          "git_blob_id": "ba40914f4f49ab98a8ca545d4892ef7291a39592"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7344,
+          "git_blob_id": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "git_blob_id": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        }
+      ]
+    },
+    {
+      "repository": "Qwen/Qwen3-TTS-Tokenizer-12Hz",
+      "revision": "7dd38ad4e9bad454aae9cd937d0cd577604fe229",
+      "source": "https://huggingface.co/Qwen/Qwen3-TTS-Tokenizer-12Hz/tree/7dd38ad4e9bad454aae9cd937d0cd577604fe229",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 170557441,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3482,
+          "git_blob_id": "4e1410167eaaf8d5589352711ac86acbcdde3d21"
+        },
+        {
+          "path": "config.json",
+          "bytes": 2336,
+          "git_blob_id": "06cc8dc4c5ec8a1929086b71b98c313020d9268b"
+        },
+        {
+          "path": "configuration.json",
+          "bytes": 76,
+          "git_blob_id": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 682293092,
+          "hub_sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 234,
+          "git_blob_id": "ba40914f4f49ab98a8ca545d4892ef7291a39592"
+        }
+      ]
+    },
+    {
+      "repository": "ResembleAI/Chatterbox-Multilingual-es-es",
+      "revision": "7262b364e3222ba9446c9289e7485eadc47ed902",
+      "source": "https://huggingface.co/ResembleAI/Chatterbox-Multilingual-es-es/tree/7262b364e3222ba9446c9289e7485eadc47ed902",
+      "license_declared": "mit",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 2202,
+          "git_blob_id": "f332da95380d9b4e18378451d2e63e1b4b8e73b2"
+        },
+        {
+          "path": "grapheme_mtl_merged_expanded_v1.json",
+          "bytes": 69989,
+          "git_blob_id": "d27fb3f2fd38ca39b7bbfbf83a13b3c617e551df"
+        },
+        {
+          "path": "s3gen_v3.pt",
+          "bytes": 1056903694,
+          "hub_sha256": "f7abce4b196dae2d08d9296cbebc6521b046079577643b42a19a03499d08721e"
+        },
+        {
+          "path": "s3gen_v3.safetensors",
+          "bytes": 1056381804,
+          "hub_sha256": "4a46190f3dccc2230fbb3488a930bccc925862ee68f2662433dfcfe93ce6c2cb"
+        },
+        {
+          "path": "t3_es_es.safetensors",
+          "bytes": 2143990264,
+          "hub_sha256": "d85844b13ea8cb45e95b8d84a55bcfeccb2d743035cf304ee3d778fc6be39546"
+        }
+      ]
+    },
+    {
+      "repository": "ResembleAI/Chatterbox-Multilingual-es-mx-latam",
+      "revision": "27e595bf2fe7be0533ca299d9afafcde08b7cca7",
+      "source": "https://huggingface.co/ResembleAI/Chatterbox-Multilingual-es-mx-latam/tree/27e595bf2fe7be0533ca299d9afafcde08b7cca7",
+      "license_declared": "mit",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 2281,
+          "git_blob_id": "a4b3c4f411c6b70c049c7f7b4799c1f6a150dddd"
+        },
+        {
+          "path": "grapheme_mtl_merged_expanded_v1.json",
+          "bytes": 69989,
+          "git_blob_id": "d27fb3f2fd38ca39b7bbfbf83a13b3c617e551df"
+        },
+        {
+          "path": "s3gen_v3.pt",
+          "bytes": 1056903694,
+          "hub_sha256": "f7abce4b196dae2d08d9296cbebc6521b046079577643b42a19a03499d08721e"
+        },
+        {
+          "path": "s3gen_v3.safetensors",
+          "bytes": 1056381804,
+          "hub_sha256": "4a46190f3dccc2230fbb3488a930bccc925862ee68f2662433dfcfe93ce6c2cb"
+        },
+        {
+          "path": "t3_es_mx_latam.safetensors",
+          "bytes": 2143990280,
+          "hub_sha256": "c66c4517f11c2b35a56e28615c0689deb864cbc411e329552223bbd0a6a063f8"
+        }
+      ]
+    },
+    {
+      "repository": "ResembleAI/chatterbox-turbo",
+      "revision": "749d1c1a46eb10492095d68fbcf55691ccf137cd",
+      "source": "https://huggingface.co/ResembleAI/chatterbox-turbo/tree/749d1c1a46eb10492095d68fbcf55691ccf137cd",
+      "license_declared": "mit",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 9544,
+          "git_blob_id": "7d61412fa834e0e8d9217e86a8ad0bf44de04b6d"
+        },
+        {
+          "path": "added_tokens.json",
+          "bytes": 418,
+          "git_blob_id": "fd85325cdfafc690469b6f0e8aeb5cf4649c1450"
+        },
+        {
+          "path": "conds.pt",
+          "bytes": 169454,
+          "hub_sha256": "b1852099306fd6a7814eb9d0bd10186caba7249596cc23868f78a0eefbfa5033"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 456318,
+          "git_blob_id": "226b0752cac7789c48f0cb3ec53eda48b7be36cc"
+        },
+        {
+          "path": "s3gen.safetensors",
+          "bytes": 1056484620,
+          "hub_sha256": "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+        },
+        {
+          "path": "s3gen_meanflow.safetensors",
+          "bytes": 1064875036,
+          "hub_sha256": "d65cb687a2ed581ee6cc297e919ffefa63386944f42364ae13b78a594945514f"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 470,
+          "git_blob_id": "b2d2dbc845800c78fe98656af927d831ab4ff7b7"
+        },
+        {
+          "path": "t3_turbo_v1.safetensors",
+          "bytes": 1915480052,
+          "hub_sha256": "fcf1f8c1d651bb7e3acd69ee5be269b4ac10c02980b7708213d598bc9f7cdf87"
+        },
+        {
+          "path": "t3_turbo_v1.yaml",
+          "bytes": 8457,
+          "git_blob_id": "ff62b05c534a082aa5c5399c98986b8450205cc8"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 3878,
+          "git_blob_id": "58bc759ea7dab3dd5442f0500e493f170eeba67f"
+        },
+        {
+          "path": "ve.safetensors",
+          "bytes": 5695784,
+          "hub_sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 999186,
+          "git_blob_id": "a15dd0028acd1dd2c1c2394c80e1de8f3f12a0e4"
+        }
+      ]
+    },
+    {
+      "repository": "ResembleAI/chatterbox",
+      "revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+      "source": "https://huggingface.co/ResembleAI/chatterbox/tree/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+      "license_declared": "mit",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "Cangjie5_TC.json",
+          "bytes": 1920163,
+          "git_blob_id": "d77891f84ca1db0d6f7058a4ee081d4bb0bfe88e"
+        },
+        {
+          "path": "README.md",
+          "bytes": 10081,
+          "git_blob_id": "8e0091740326a09c226c43cc9294993c68cbd9d5"
+        },
+        {
+          "path": "conds.pt",
+          "bytes": 107374,
+          "hub_sha256": "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+        },
+        {
+          "path": "grapheme_mtl_merged_expanded_v1.json",
+          "bytes": 69989,
+          "git_blob_id": "d27fb3f2fd38ca39b7bbfbf83a13b3c617e551df"
+        },
+        {
+          "path": "mtl_tokenizer.json",
+          "bytes": 68125,
+          "git_blob_id": "54c8910a05341d2131a30256705f4fdb703f8ffa"
+        },
+        {
+          "path": "s3gen.pt",
+          "bytes": 1057165844,
+          "hub_sha256": "9b9ff07e60b20c136e2b1b3d7563a24604e8d2c4c267888d1ee929dd0151d2a3"
+        },
+        {
+          "path": "s3gen.safetensors",
+          "bytes": 1056484620,
+          "hub_sha256": "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+        },
+        {
+          "path": "s3gen_v3.pt",
+          "bytes": 1056903694,
+          "hub_sha256": "f7abce4b196dae2d08d9296cbebc6521b046079577643b42a19a03499d08721e"
+        },
+        {
+          "path": "s3gen_v3.safetensors",
+          "bytes": 1056381804,
+          "hub_sha256": "4a46190f3dccc2230fbb3488a930bccc925862ee68f2662433dfcfe93ce6c2cb"
+        },
+        {
+          "path": "t3_23lang.safetensors",
+          "bytes": 2143154168,
+          "hub_sha256": "5b2194350053f9fc01544e614d923f1e5c8cd785ba596acc142d3d1d8614908c"
+        },
+        {
+          "path": "t3_cfg.pt",
+          "bytes": 1064892246,
+          "hub_sha256": "0b2dd5439fe7e94f379561419847a45bf2c79d0e8ea751c6bbe947ce337789cc"
+        },
+        {
+          "path": "t3_cfg.safetensors",
+          "bytes": 2129653744,
+          "hub_sha256": "914cb1696f47527fe8852ca8f1fe1fa63cb34f76f9c715e84e067b744dd0da81"
+        },
+        {
+          "path": "t3_mtl23ls_v2.safetensors",
+          "bytes": 2143989752,
+          "hub_sha256": "b1237586127ce98e7800a68e49938eb5092846862aabcb6e17b2fda7889a6c75"
+        },
+        {
+          "path": "t3_mtl23ls_v3.safetensors",
+          "bytes": 2143989928,
+          "hub_sha256": "5abca8321ede76f8e61f1cc0d19aea6c946b28871017ce8726f8a69203f05953"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 25470,
+          "git_blob_id": "abd07c710243ba89bf1b21780e7c37ddde92334e"
+        },
+        {
+          "path": "ve.pt",
+          "bytes": 5698626,
+          "hub_sha256": "4b16d836bc598509860f6fa068165a8bb5e9ac84f05582dfcf278a5a372879f1"
+        },
+        {
+          "path": "ve.safetensors",
+          "bytes": 5695784,
+          "hub_sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+        }
+      ]
+    },
+    {
+      "repository": "SWivid/F5-TTS",
+      "revision": "84e5a410d9cead4de2f847e7c9369a6440bdfaca",
+      "source": "https://huggingface.co/SWivid/F5-TTS/tree/84e5a410d9cead4de2f847e7c9369a6440bdfaca",
+      "license_declared": "cc-by-nc-4.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "F5TTS_Base/model_1200000.pt",
+          "bytes": 1348767810,
+          "hub_sha256": "c2f1bcbe1582a04468920abf227aa75f18faf57d24d5b141195eb4e55f39bc03"
+        },
+        {
+          "path": "F5TTS_Base/model_1200000.safetensors",
+          "bytes": 1348645281,
+          "hub_sha256": "4180310f91d592cee4bc14998cd37c781f779cf105e8ca8744d9bd48ca7046ae"
+        },
+        {
+          "path": "F5TTS_Base/vocab.txt",
+          "bytes": 13800,
+          "git_blob_id": "cd934390e8f4b3ce98eb319ae618c084d01504b5"
+        },
+        {
+          "path": "F5TTS_Base_bigvgan/model_1250000.pt",
+          "bytes": 1348555394,
+          "hub_sha256": "bdab3e92fc2b77447aa8c46aac77531d970822b191ca198e5ab94aef99265df9"
+        },
+        {
+          "path": "F5TTS_v1_Base/model_1250000.safetensors",
+          "bytes": 1348435761,
+          "hub_sha256": "670900fd14e6c458b95da6e9ed317cdb20dbaf7a1c02ac06a05475a9d32b6a38"
+        },
+        {
+          "path": "F5TTS_v1_Base/vocab.txt",
+          "bytes": 13800,
+          "git_blob_id": "cd934390e8f4b3ce98eb319ae618c084d01504b5"
+        },
+        {
+          "path": "F5TTS_v1_Base_no_zero_init/model_1250000.safetensors",
+          "bytes": 1348435761,
+          "hub_sha256": "790d5b83e2afea3cc879fabfed58b2b4da214c882ef34513adfed82684a4c47f"
+        },
+        {
+          "path": "README.md",
+          "bytes": 630,
+          "git_blob_id": "ab52c656ddb4f42f47a60f7ee4d747237a4803fe"
+        }
+      ]
+    },
+    {
+      "repository": "Supertone/supertonic-3",
+      "revision": "3cadd1ee6394adea1bd021217a0e650ede09a323",
+      "source": "https://huggingface.co/Supertone/supertonic-3/tree/3cadd1ee6394adea1bd021217a0e650ede09a323",
+      "license_declared": "openrail",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 127,
+          "git_blob_id": "69a390eba92fec64d64e14437f94ca0db24f5e01"
+        },
+        {
+          "path": ".gitignore",
+          "bytes": 22,
+          "git_blob_id": "a10ff78e4cd0b13d3d44a0827a9701644e0a2c1a"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 15007,
+          "git_blob_id": "1e2cbe6cef94c8cdf3ed1fcebc0f5317ca7ad5a1"
+        },
+        {
+          "path": "README.md",
+          "bytes": 9189,
+          "git_blob_id": "6f4f5c5d7afbe9d45bc107ebc9c6629c3ea5c135"
+        },
+        {
+          "path": "audio_samples/alphonse_reference.wav",
+          "bytes": 1152044,
+          "hub_sha256": "09e613442124ee0cb31146431bbe0b3acd727569a55fc0ae4b4082b5de27c9f3"
+        },
+        {
+          "path": "audio_samples/alphonse_supertonic3.wav",
+          "bytes": 970796,
+          "hub_sha256": "f3dacbfa5695d6416fb46a3ea72e202e16a467a4cb5ead9425073ef83596811c"
+        },
+        {
+          "path": "audio_samples/keld_reference.wav",
+          "bytes": 1152044,
+          "hub_sha256": "8d7f3c2b15ee6ebafe88307658bf0787d3ca19f6347fd9e936e7bff786d1f70a"
+        },
+        {
+          "path": "audio_samples/keld_supertonic3.wav",
+          "bytes": 1148972,
+          "hub_sha256": "818c2b25bbf3e568ae8d4aeea5441605ed3e124ab28d746928972066902b35d9"
+        },
+        {
+          "path": "audio_samples/luna_reference.wav",
+          "bytes": 1152044,
+          "hub_sha256": "1fcec63c22ad76711ec9835a6ca21cb84227045e3aad808f841bcbec455a9470"
+        },
+        {
+          "path": "audio_samples/luna_supertonic3.wav",
+          "bytes": 712748,
+          "hub_sha256": "34527bf7ed968ebc5024f985d48ccf06c5c4418fb2d7fc7e3fb7a873e367c273"
+        },
+        {
+          "path": "audio_samples/moka_reference.wav",
+          "bytes": 480044,
+          "hub_sha256": "ad50e1f13c18aa6af2e0f518714675c03ed98f0e85653a642527f56c2d181a56"
+        },
+        {
+          "path": "audio_samples/moka_supertonic3.wav",
+          "bytes": 479276,
+          "hub_sha256": "bec7d6a5261240935d8436f3ada17aa50774878e8e6ad1696d131e4ec4ecd5f3"
+        },
+        {
+          "path": "audio_samples/nora_reference.wav",
+          "bytes": 264644,
+          "hub_sha256": "a59576e7ffe84093439924f14d7070fb8174f8306c27049c00e63d747434a772"
+        },
+        {
+          "path": "audio_samples/nora_supertonic3.wav",
+          "bytes": 374828,
+          "hub_sha256": "6d11415a428949df69191361b9dc5f567aaf6eccd89c13013c2fbb381b353321"
+        },
+        {
+          "path": "audio_samples/watson_reference.wav",
+          "bytes": 2304044,
+          "hub_sha256": "5449908651219298eab47a32a04b96291baceea00e772ea9cb16853a93127c30"
+        },
+        {
+          "path": "audio_samples/watson_supertonic3.wav",
+          "bytes": 1019948,
+          "hub_sha256": "e8ffb0051f00e3f6476694604a3d21f6e87b3570b9b73fc2fdb9560c9e6f1c67"
+        },
+        {
+          "path": "config.json",
+          "bytes": 174,
+          "git_blob_id": "19c2e8b0aa701c1017ca22a22cd519354854e4b1"
+        },
+        {
+          "path": "img/Supertonic3_HeroImage.png",
+          "bytes": 1499338,
+          "hub_sha256": "7498880b738494d758a6e37b0c730c46ad0f22775c5076cb0e3ad4062ef8e8be"
+        },
+        {
+          "path": "img/metrics/model_size_comparison.png",
+          "bytes": 94546,
+          "hub_sha256": "c7fcffffdb70b3850f3e3e9552eaf2c263749314f4e39ff9d88e189ce3593322"
+        },
+        {
+          "path": "img/metrics/runtime_cpu_gpu_latency_memory.png",
+          "bytes": 262397,
+          "hub_sha256": "a80c0def839ea570b207e06cc1d3d5aa99e58a24dc85b3dda2688b2dd2c79ec0"
+        },
+        {
+          "path": "img/metrics/s3_vs_measured_wer_range_voxcpm2.png",
+          "bytes": 197548,
+          "hub_sha256": "b04a427ca1f7a97b6021ba4c518f3318104d2e85023ac0af3373b844021a1db1"
+        },
+        {
+          "path": "img/metrics/supertonic2_vs_3_comparison.png",
+          "bytes": 161950,
+          "hub_sha256": "b40da99bfe032f8ce4713bb18305842a1a9a23b01a9642992721a4172949fb28"
+        },
+        {
+          "path": "onnx/duration_predictor.onnx",
+          "bytes": 3700147,
+          "hub_sha256": "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db"
+        },
+        {
+          "path": "onnx/text_encoder.onnx",
+          "bytes": 36416150,
+          "hub_sha256": "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff"
+        },
+        {
+          "path": "onnx/tts.json",
+          "bytes": 8253,
+          "git_blob_id": "28575b0793c92607a0f0a292550df9bd17709a79"
+        },
+        {
+          "path": "onnx/unicode_indexer.json",
+          "bytes": 277676,
+          "git_blob_id": "3aaf4d33024aff0be455633c24b3636b3a810150"
+        },
+        {
+          "path": "onnx/vector_estimator.onnx",
+          "bytes": 256534781,
+          "hub_sha256": "883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c"
+        },
+        {
+          "path": "onnx/vocoder.onnx",
+          "bytes": 101424195,
+          "hub_sha256": "085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba"
+        },
+        {
+          "path": "voice_styles/F1.json",
+          "bytes": 292046,
+          "git_blob_id": "421365f307ed1535d8da16845031d0e9fa3e60c5"
+        },
+        {
+          "path": "voice_styles/F2.json",
+          "bytes": 292423,
+          "git_blob_id": "b09a3a433df8a4856d1d7d64736a56ddf37a4ea3"
+        },
+        {
+          "path": "voice_styles/F3.json",
+          "bytes": 290794,
+          "git_blob_id": "a366f94c77c4b440404071f1a52bed3ccf83a5ff"
+        },
+        {
+          "path": "voice_styles/F4.json",
+          "bytes": 291808,
+          "git_blob_id": "39c78a52795320c6101b7eaf984c0e2352fbdc18"
+        },
+        {
+          "path": "voice_styles/F5.json",
+          "bytes": 291479,
+          "git_blob_id": "06983f8816ad00a8eeb7efd37a33d457587e16f8"
+        },
+        {
+          "path": "voice_styles/M1.json",
+          "bytes": 291748,
+          "git_blob_id": "bddfff85a7c4c140c11620bd7005d86681dccdac"
+        },
+        {
+          "path": "voice_styles/M2.json",
+          "bytes": 292055,
+          "git_blob_id": "602ff6c4d6d48cdb71c37461f7c175d71fe8b34b"
+        },
+        {
+          "path": "voice_styles/M3.json",
+          "bytes": 290198,
+          "git_blob_id": "000b60436b77619b933fdc33628ad737595e6794"
+        },
+        {
+          "path": "voice_styles/M4.json",
+          "bytes": 291522,
+          "git_blob_id": "aae253ae81185fa06a6469c3f1cdff04ed121ddf"
+        },
+        {
+          "path": "voice_styles/M5.json",
+          "bytes": 291469,
+          "git_blob_id": "0536b252698830f8536c077edcb94e1ce4768ab6"
+        }
+      ]
+    },
+    {
+      "repository": "Zyphra/ZONOS3-Mini",
+      "revision": "2921b8821772b0bd10a04456863d21abf9d2f283",
+      "source": "https://huggingface.co/Zyphra/ZONOS3-Mini/tree/2921b8821772b0bd10a04456863d21abf9d2f283",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 10798,
+          "git_blob_id": "556fa9f88e3c231fb8a3f83b8a1f42398a7ed0cf"
+        },
+        {
+          "path": "README.md",
+          "bytes": 8699,
+          "git_blob_id": "bfc205f04821a75aecd00a7b4b24ada4fbdc5d31"
+        },
+        {
+          "path": "assets/arch_zac1_dark.png",
+          "bytes": 145981,
+          "hub_sha256": "665c7e614d589e93379d134ad5177a3f4dabdc6e5e681a95f82908ae08321652"
+        },
+        {
+          "path": "assets/eval_pareto.png",
+          "bytes": 308756,
+          "hub_sha256": "c225dcb8c2ff951b86705d6e96f1b5460f83aaf5eb2d104da8c4aefd71d703b5"
+        },
+        {
+          "path": "assets/zonos3_mini_arloop_animated.gif",
+          "bytes": 3586387,
+          "hub_sha256": "b81430e1ec1e1fc2383d877be8fa937fa0ec67efa24d75b3dacd11f009a57308"
+        },
+        {
+          "path": "assets/zonos3_mini_hero.webp",
+          "bytes": 7006556,
+          "hub_sha256": "400b7056d52bb96f17ee65251a4127ad1ce1a84036a633f98325e57de693d6ba"
+        },
+        {
+          "path": "autoencoder/generator.pt",
+          "bytes": 7960647220,
+          "hub_sha256": "75a587a3eda9ca3d345f0c305756a7ff8619b01685c261b08ae243c69c2caf9a"
+        },
+        {
+          "path": "autoencoder/heads/full_mr/config_full_unfreezeall_mr.json",
+          "bytes": 11828,
+          "git_blob_id": "03965decaaab37e96378d918d5e3448203af544a"
+        },
+        {
+          "path": "autoencoder/heads/full_mr/step_0050000.pt",
+          "bytes": 4012134189,
+          "hub_sha256": "9d2e2340c74f763340535f84e5dda59b5eabea668360400f8fac6b641598a1e9"
+        },
+        {
+          "path": "autoencoder/heads/keep2_plain/config_full_unfreezeall_mr_drop30_4x10.json",
+          "bytes": 10304,
+          "git_blob_id": "bbb84d0ef66e1c37e0a0c0d2905e3bcaec410b08"
+        },
+        {
+          "path": "autoencoder/heads/keep2_plain/step_0050000.pt",
+          "bytes": 518498361,
+          "hub_sha256": "7432e335e717417961267f2242547ce389a796cdc296a8b8d5289658e3c28936"
+        },
+        {
+          "path": "autoencoder/teacher/config.json",
+          "bytes": 1863,
+          "git_blob_id": "b5ed54e0eb10e51eb3806abf71e78aac16a5cc58"
+        },
+        {
+          "path": "autoencoder/teacher/model.safetensors",
+          "bytes": 774162368,
+          "hub_sha256": "a15182741d6ee3cd780b8b830f49fa6b7fcce383655d451970841b24114767a5"
+        },
+        {
+          "path": "gguf/backbone-ptq-edit.gguf",
+          "bytes": 663491840,
+          "hub_sha256": "7e23d261e2cef3cbbbaa33f43fbe683acb393a157ac672f2de04858aef21011f"
+        },
+        {
+          "path": "gguf/backbone-ptq.gguf",
+          "bytes": 663150624,
+          "hub_sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"
+        },
+        {
+          "path": "gguf/edit/accents.gguf",
+          "bytes": 256592064,
+          "hub_sha256": "ac77fc95e91a6b0c28135f27ee3e4fef1411b8ac3dba969e06f99ce9f84e7376"
+        },
+        {
+          "path": "gguf/spk-encoder.gguf",
+          "bytes": 45385728,
+          "hub_sha256": "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
+        },
+        {
+          "path": "gguf/ssl-teacher.gguf",
+          "bytes": 1548700000,
+          "hub_sha256": "59e4f150e1ccdf54e6349b06605c2274f2262139678688025b6614f1393e415a"
+        },
+        {
+          "path": "gguf/steer.gguf",
+          "bytes": 204960,
+          "hub_sha256": "6e8e3f86e89a09801ce083b9286f43263ec696acfaff72e25aca537aa9efa90c"
+        },
+        {
+          "path": "gguf/voices/Spanish/Rodrigo_es_M_1.codes.npy",
+          "bytes": 6408,
+          "hub_sha256": "1d6ff61ab49a2f3cfeb116afa80adcc33290cd5c7d7cb4c50181f4359c52b1c0"
+        },
+        {
+          "path": "gguf/voices/Spanish/Rodrigo_es_M_1.embedding.npy",
+          "bytes": 896,
+          "hub_sha256": "0305b7ab40d5d4a1df07ed7aa1c164f64ede1ac4b6250fa56383b4c3ae03e1e1"
+        },
+        {
+          "path": "gguf/voices/Spanish/Rodrigo_es_M_1.wav",
+          "bytes": 923204,
+          "hub_sha256": "2559c50978b50ad660b82528558047a684b1ff6d3c91dd59691a3c0c13c4eaf5"
+        },
+        {
+          "path": "gguf/voices/Spanish/Ximena_es_F_1.codes.npy",
+          "bytes": 7968,
+          "hub_sha256": "b571c52d7543867bb2299e0626cea9d6f6c6c9a3bffabc85570baf08897dafb9"
+        },
+        {
+          "path": "gguf/voices/Spanish/Ximena_es_F_1.embedding.npy",
+          "bytes": 896,
+          "hub_sha256": "b9cc1284c52003705619b37f2c25c59e170d2c70650af39e5692b2fe91782bd6"
+        },
+        {
+          "path": "gguf/voices/Spanish/Ximena_es_F_1.wav",
+          "bytes": 1152524,
+          "hub_sha256": "6b029ff5ef03907d401d92d9fe037d14ea6eb363c0d4e78512fc13c7b6eedfc0"
+        },
+        {
+          "path": "gguf/zac-encoder.gguf",
+          "bytes": 4034646368,
+          "hub_sha256": "4c4335196486fd24cc56b24a40ac4548f8cc58a6400bce8e4af4e72160b18053"
+        },
+        {
+          "path": "gguf/zac-keep2.gguf",
+          "bytes": 452325440,
+          "hub_sha256": "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd"
+        },
+        {
+          "path": "gguf/zac.gguf",
+          "bytes": 2199903264,
+          "hub_sha256": "9dc8e29cb681dae320bd77329c0f7a39806ad5de6c231ad111adab1a1f6774d8"
+        },
+        {
+          "path": "lm/zonos3_mini/edit_lora/z3m_omni3b_edit_lora.pt",
+          "bytes": 245458441,
+          "hub_sha256": "60c1f2c452ed3895a820f035433ab113226e11a34e11da52bb48cb42a86ae978"
+        },
+        {
+          "path": "lm/zonos3_mini/model.pth",
+          "bytes": 1772391535,
+          "hub_sha256": "3b4ac0a6e3002bd575ad9a0761ae7524806a908f553042171dead8f3a2146caa"
+        },
+        {
+          "path": "lm/zonos3_mini/params.json",
+          "bytes": 2500,
+          "git_blob_id": "e04fe9ee0e4d52b20c9f26c35d4b4dd02c75196b"
+        },
+        {
+          "path": "lm/zonos3_mini/text_rows/pause_tokens_s5000.json",
+          "bytes": 2419,
+          "git_blob_id": "fb8060f7f30e4bd1a3d8096d8576289109b959dd"
+        },
+        {
+          "path": "lm/zonos3_mini/text_rows/pause_tokens_s5000.pt",
+          "bytes": 589771,
+          "hub_sha256": "35868b0ff855081f3340a1c96644cfe9bf21b42935d9ed991ddd59ea0375e621"
+        },
+        {
+          "path": "lm/zonos3_mini/tokenizer/superbpe8192.json",
+          "bytes": 559287,
+          "git_blob_id": "831cbcdc98e45a5109fa25baefb3298efd958ec8"
+        },
+        {
+          "path": "registries/codec_registry.json",
+          "bytes": 561,
+          "git_blob_id": "cf5222ee8c093a4ef34c5e779f25dd94e59fcb2b"
+        },
+        {
+          "path": "registries/codec_registry_keep2_plain.json",
+          "bytes": 565,
+          "git_blob_id": "2ef2586e016b05d6fd143844597d2067666bc05e"
+        },
+        {
+          "path": "registries/silence_frame_opus_dual_3n_600k_sched600k_r4096_step600000.json",
+          "bytes": 179,
+          "git_blob_id": "c0fba7eb146509089a0bb85e2f83d73e1d3fc5e3"
+        },
+        {
+          "path": "registries/speaker_encoder_registry.json",
+          "bytes": 655,
+          "git_blob_id": "c297dae58b4a8786514dbf5a4faeda13e93ff315"
+        },
+        {
+          "path": "speaker_encoders/ownmect_s2/ckpt_0037.pth",
+          "bytes": 50277003,
+          "hub_sha256": "3cef65631f3161cbd8eacc6ea40e59a237c79656d85c7232dcbe0c8d07cae88f"
+        },
+        {
+          "path": "web/aligner/manifest.json",
+          "bytes": 33075,
+          "git_blob_id": "ab05f1bf8dbe9652887be8e5a3223610ada4f55b"
+        },
+        {
+          "path": "web/aligner/shard-000.bin",
+          "bytes": 57696256,
+          "hub_sha256": "2bc02ec58ba7b5760ada25024f9e5a15fca15a3e08502790f2283286e811d038"
+        },
+        {
+          "path": "web/aligner/shard-001.bin",
+          "bytes": 61366272,
+          "hub_sha256": "2b0cb744ee41425683914111ce4707431e331e8dfa02b515d569e5738387c5b6"
+        },
+        {
+          "path": "web/aligner/shard-002.bin",
+          "bytes": 66076672,
+          "hub_sha256": "fd275cfd21e0303ed201a3e722aa49c515015cfcf0370d0c92e89871abeb3a87"
+        },
+        {
+          "path": "web/aligner/shard-003.bin",
+          "bytes": 61366272,
+          "hub_sha256": "3d4e82f6a1b48bd5a8b90a5d4456874b7e062eabe7b2231adcf99d0ad8ee1560"
+        },
+        {
+          "path": "web/aligner/shard-004.bin",
+          "bytes": 64655360,
+          "hub_sha256": "338eded79e4a34f6abfb159dc53afe126351ddd4abe620d8f5608866dcef6824"
+        },
+        {
+          "path": "web/aligner/shard-005.bin",
+          "bytes": 66084864,
+          "hub_sha256": "1f19903532133f57a65dfe1ffe233813327fab48fae0356899fd7205950bbc59"
+        },
+        {
+          "path": "web/aligner/shard-006.bin",
+          "bytes": 66093056,
+          "hub_sha256": "4eca591867ebdf58d1bd98cbe6f5c7d7e22840208d7a490f747a2b3fa239bd09"
+        },
+        {
+          "path": "web/aligner/shard-007.bin",
+          "bytes": 66084864,
+          "hub_sha256": "542c719a0d595d9ace3b0d99835354cdd4ed9dd633e5a0229e0583fe3442609f"
+        },
+        {
+          "path": "web/aligner/shard-008.bin",
+          "bytes": 33067012,
+          "hub_sha256": "d8b4611c2c9bc4de6a50cb508ffcafe2c57302385087806262614866fd358763"
+        },
+        {
+          "path": "web/backbone/manifest.json",
+          "bytes": 33646,
+          "git_blob_id": "0f30e72275031b3142d73c7c024bc14d7cf9518f"
+        },
+        {
+          "path": "web/backbone/shard-000.bin",
+          "bytes": 101007360,
+          "hub_sha256": "90a46772c8b081ad5df4ce63a48d2ef16630fab8e96f547093603bc860b1dc30"
+        },
+        {
+          "path": "web/backbone/shard-001.bin",
+          "bytes": 65155584,
+          "hub_sha256": "c0516d4e20f421ee92b4ec87449f48d89ad266f39408e36ba1aca572e64a8c69"
+        },
+        {
+          "path": "web/backbone/shard-002.bin",
+          "bytes": 54345984,
+          "hub_sha256": "9eed55b5cf23af6b88c73cd485b6bbf1fdffbbb51212511149717a858bfd35cc"
+        },
+        {
+          "path": "web/backbone/shard-003.bin",
+          "bytes": 64696832,
+          "hub_sha256": "36847259c95af1398459616cb27ce51978e1e9993eccb675d253d91124fb98ee"
+        },
+        {
+          "path": "web/backbone/shard-004.bin",
+          "bytes": 67090688,
+          "hub_sha256": "cd3c788c83f4c07e38c6df3958ac743c3be6a38dea50e5109446385fcfe692ff"
+        },
+        {
+          "path": "web/backbone/shard-005.bin",
+          "bytes": 67090688,
+          "hub_sha256": "29390aeb6bc52ea192b7d259115922cfe7599d4ca6632f8fcf29e36f6c6adfae"
+        },
+        {
+          "path": "web/backbone/shard-006.bin",
+          "bytes": 53144320,
+          "hub_sha256": "49518efa5d4e382b9da5e4c2537589288acff9e191cbf2deabecc31694523423"
+        },
+        {
+          "path": "web/backbone/shard-007.bin",
+          "bytes": 67090688,
+          "hub_sha256": "e26b316ddcdde1a200529502c60359a0016888df91b7a84b5d633b354c263a68"
+        },
+        {
+          "path": "web/backbone/shard-008.bin",
+          "bytes": 67090688,
+          "hub_sha256": "193fa3416c553b939282c30bfb0468a882a3b3f20c1177baed6155b3545a7b1a"
+        },
+        {
+          "path": "web/backbone/shard-009.bin",
+          "bytes": 67090688,
+          "hub_sha256": "f98db299230cebb19c3022e13c00565d1f598db00774893b1a6f2674c8b045c7"
+        },
+        {
+          "path": "web/backbone/shard-010.bin",
+          "bytes": 1184000,
+          "hub_sha256": "75b3d78bb498e829e4a79255cf21fdf6ec59c1159869557dd887b484d13ba4e0"
+        },
+        {
+          "path": "web/companions/steer.gguf",
+          "bytes": 204960,
+          "hub_sha256": "6e8e3f86e89a09801ce083b9286f43263ec696acfaff72e25aca537aa9efa90c"
+        },
+        {
+          "path": "web/edit/lora-000.bin",
+          "bytes": 61951232,
+          "hub_sha256": "796a79cbfbf59ba158e06ba82f228531455e4604ca7c532de86e2718bcc26df5"
+        },
+        {
+          "path": "web/edit/lora-001.bin",
+          "bytes": 66745088,
+          "hub_sha256": "a982a2a32fe499d54eaaa560ff0c527a4b7217ca9670a88e09b7374fb12d0432"
+        },
+        {
+          "path": "web/edit/lora-002.bin",
+          "bytes": 526848,
+          "hub_sha256": "708df9224e1d3af621b6fcf3c3463a20cb325b35c180fd1d9e3304c7d612633d"
+        },
+        {
+          "path": "web/edit/manifest.json",
+          "bytes": 30451,
+          "git_blob_id": "1c78497801d41559fba2d50ba54e51c2fbd4e6ef"
+        },
+        {
+          "path": "web/encoder/manifest.json",
+          "bytes": 144436,
+          "git_blob_id": "9c9f9bb955bedf281c45ad63959059c4c7e73e43"
+        },
+        {
+          "path": "web/encoder/shard-000.bin",
+          "bytes": 65531648,
+          "hub_sha256": "540757a0d91817869ad64b89aaaa4b12f9e1b4c391a7f02713f19b4fcf41cbfc"
+        },
+        {
+          "path": "web/encoder/shard-001.bin",
+          "bytes": 66152448,
+          "hub_sha256": "91f43217e0c8537296d05100f501fbfccece1db94ab3dc61fe9ab284d145c053"
+        },
+        {
+          "path": "web/encoder/shard-002.bin",
+          "bytes": 63184896,
+          "hub_sha256": "4c5bdb1b04fe3cb0aeaa90c11d949bc308d68ea37c62b2b09a2bcaf86e230a8d"
+        },
+        {
+          "path": "web/encoder/shard-003.bin",
+          "bytes": 66152448,
+          "hub_sha256": "b7bd1ca0a7f3bf1857f2b4e65b545acdc8d5ab4561398bb5d3f9b895c293eeeb"
+        },
+        {
+          "path": "web/encoder/shard-004.bin",
+          "bytes": 66152448,
+          "hub_sha256": "7e94069da7830083c63b2cbaf41736b0db0f5151fc2965fa0ca628185fc9f3f5"
+        },
+        {
+          "path": "web/encoder/shard-005.bin",
+          "bytes": 63184896,
+          "hub_sha256": "316a601e0feea80a241eda1b92292fd8fae388c20ba05eae96bd41568d5d0d87"
+        },
+        {
+          "path": "web/encoder/shard-006.bin",
+          "bytes": 66152448,
+          "hub_sha256": "e9811da5394c971529813db767760c324ef9b43c52059f055dd0efc907155eb2"
+        },
+        {
+          "path": "web/encoder/shard-007.bin",
+          "bytes": 66134016,
+          "hub_sha256": "3b672b215d0c6b99ec8bb23f4c22457e0cdde006f3eb1cebf7649cbfeb5b6a91"
+        },
+        {
+          "path": "web/encoder/shard-008.bin",
+          "bytes": 63596544,
+          "hub_sha256": "63226d00580aa3d46989606e123aac7df5da7714b671911d78739bbe8dc429a7"
+        },
+        {
+          "path": "web/encoder/shard-009.bin",
+          "bytes": 66134016,
+          "hub_sha256": "8e67690f38ba0ca856dee86704c61f20bf40db451065f3576b4ff718a2ce1d60"
+        },
+        {
+          "path": "web/encoder/shard-010.bin",
+          "bytes": 66277376,
+          "hub_sha256": "9899aa6948cfacaab89606246ad389851ff880befec5e7f9ec1f16be73aec115"
+        },
+        {
+          "path": "web/encoder/shard-011.bin",
+          "bytes": 65597440,
+          "hub_sha256": "9d235c7c87e7889f96f178683f8a933e5eb04b243dd652f97a8da7a3dc1de7d5"
+        },
+        {
+          "path": "web/encoder/shard-012.bin",
+          "bytes": 65566720,
+          "hub_sha256": "1e74fb78507dfc1b41532e40db8b1ec1a33eea78b4feb3a72d5f478fa3d3cc66"
+        },
+        {
+          "path": "web/encoder/shard-013.bin",
+          "bytes": 65597440,
+          "hub_sha256": "cdd80e3d8fb503b60eec1ce260a704449f940fea6cc8f505593420833955c465"
+        },
+        {
+          "path": "web/encoder/shard-014.bin",
+          "bytes": 65597440,
+          "hub_sha256": "eb3d9d216620ba9ab8716995911994fff9b0f0ca28281fd4a135de6c62ed82a3"
+        },
+        {
+          "path": "web/encoder/shard-015.bin",
+          "bytes": 65566720,
+          "hub_sha256": "934ba7b6052b7bb9c69ec2b7236e87a26155407ab0b7c223ed42879c27c7c303"
+        },
+        {
+          "path": "web/encoder/shard-016.bin",
+          "bytes": 65597440,
+          "hub_sha256": "6187de8b6f19c2db756ac1997d7491851d68c80a2334f49e731ed9588ef7a798"
+        },
+        {
+          "path": "web/encoder/shard-017.bin",
+          "bytes": 65597440,
+          "hub_sha256": "8c1e2adcdfc91e7764d4029d696383c142b7dec29ac5080b5276e7396730465c"
+        },
+        {
+          "path": "web/encoder/shard-018.bin",
+          "bytes": 65566720,
+          "hub_sha256": "98a0d56beffb3fe02f6dafad6732318038ce429f5af37bbfb0fedf083cf98aaf"
+        },
+        {
+          "path": "web/encoder/shard-019.bin",
+          "bytes": 65597440,
+          "hub_sha256": "a4508857f39571fe2f15eb561287cc0af472b4f4101bc0fb3320efa187dc7972"
+        },
+        {
+          "path": "web/encoder/shard-020.bin",
+          "bytes": 65597440,
+          "hub_sha256": "16f2b8a7ae4a6aa764464dcf336274cfef1cd57febf3255a4fd9c34de371a362"
+        },
+        {
+          "path": "web/encoder/shard-021.bin",
+          "bytes": 65566720,
+          "hub_sha256": "33cec9256d471f03511aa569b5510c55f253d28a7df3fb6bee91b69e4a235a0b"
+        },
+        {
+          "path": "web/encoder/shard-022.bin",
+          "bytes": 65597440,
+          "hub_sha256": "dac19d1ecd544fc6339d2a03aa25cb578d3d035d533083d5d1e56563a5f94355"
+        },
+        {
+          "path": "web/encoder/shard-023.bin",
+          "bytes": 65597440,
+          "hub_sha256": "ff5f3d1011898b9f429cc489bc62b6f0309e11c3cde02d994e5a998ef9043967"
+        },
+        {
+          "path": "web/encoder/shard-024.bin",
+          "bytes": 65566720,
+          "hub_sha256": "485a0db85d985c9e952e6f2b78411e6965c0e793138bf8d0fdcb17a189ba4a50"
+        },
+        {
+          "path": "web/encoder/shard-025.bin",
+          "bytes": 65597440,
+          "hub_sha256": "698e335d0affc57e2cf5851b7e45bcee8c2e46121cc02652de91e4c11f92ec9b"
+        },
+        {
+          "path": "web/encoder/shard-026.bin",
+          "bytes": 65597440,
+          "hub_sha256": "1b5d8da1a57c82d40ee9036c529c0e5f3e84790ce6af3a1b48a4c40b4de5106e"
+        },
+        {
+          "path": "web/encoder/shard-027.bin",
+          "bytes": 65566720,
+          "hub_sha256": "2e0ee467b93f692bfdd757070f9e6c2d4628960438eba3ba6d37c91fdcaaa607"
+        },
+        {
+          "path": "web/encoder/shard-028.bin",
+          "bytes": 65597440,
+          "hub_sha256": "5788e2367ff8b1c04b77471dcd2e55a56085efdb5f29f0b2c665cd096b851db1"
+        },
+        {
+          "path": "web/encoder/shard-029.bin",
+          "bytes": 65566720,
+          "hub_sha256": "959eaa6d27cd1e46d21bc752b91302143157ac3c274e3375cdd8ef5c8998f521"
+        },
+        {
+          "path": "web/encoder/shard-030.bin",
+          "bytes": 55812608,
+          "hub_sha256": "1218ed375e462efd343dcb952411b2bda7a15b56d4d0251d57ad63b5c4e83fc4"
+        },
+        {
+          "path": "web/laci/index.json",
+          "bytes": 1593,
+          "git_blob_id": "dfce92e8c848906a3e7fea01b581b35520c616f3"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads.json",
+          "bytes": 7495,
+          "git_blob_id": "7c39127b2efdfa51b572580c59bbe5db72f7af5d"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ar.json",
+          "bytes": 7661,
+          "git_blob_id": "7e2e7439e2793ae10c95d9ed4770e58ba8a1e9a4"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_bg.json",
+          "bytes": 7608,
+          "git_blob_id": "3c9a1a6b90337909151704b16840092e6fdbb89d"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_bn.json",
+          "bytes": 7654,
+          "git_blob_id": "c3e1a0522450dcab1e55520855d13b1ae75c6c55"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_cs.json",
+          "bytes": 7571,
+          "git_blob_id": "70a30faca050b645e84d171c66ea7dea5e19d314"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_da.json",
+          "bytes": 7616,
+          "git_blob_id": "bbc4faae879f4219aef9d20e4b0b9afaa465125f"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_de.json",
+          "bytes": 7539,
+          "git_blob_id": "85911c37ef23edcaf76c414fe0d4d4e7bc851bb6"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_el.json",
+          "bytes": 7603,
+          "git_blob_id": "14f9e81de9c024891bb195a9c8afe63aded2c608"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_es.json",
+          "bytes": 7571,
+          "git_blob_id": "bd95d13d675f522481b670e76326175770791390"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_fi.json",
+          "bytes": 7580,
+          "git_blob_id": "68417f3df74fe12d45cfab047f95d006ba7023ce"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_fr.json",
+          "bytes": 7571,
+          "git_blob_id": "a44791a7e2f6dd1a4358ec9cdd6617a8edde1a1a"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_gu.json",
+          "bytes": 7362,
+          "git_blob_id": "be11e28dad677147c7649121fc4b2ab609347e6b"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_he.json",
+          "bytes": 7639,
+          "git_blob_id": "43c3b1237ba637759e083b73cf30667372f15d02"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_hi.json",
+          "bytes": 7579,
+          "git_blob_id": "4390138921c241621490ff97105424abd45145e1"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_hu.json",
+          "bytes": 7614,
+          "git_blob_id": "3c5ed840c435e9ea48225ccf010abd839142baa4"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_id.json",
+          "bytes": 7597,
+          "git_blob_id": "921f79b312717d06e6c3c982d54f722bd6c61934"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_it.json",
+          "bytes": 7557,
+          "git_blob_id": "356441c1449a3a9ff09aeaad92c6efd954864890"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ja.json",
+          "bytes": 7584,
+          "git_blob_id": "ba0f598ad3dae05d1e89e0ed39bdc45552f83026"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ka.json",
+          "bytes": 7568,
+          "git_blob_id": "b1aab6f20dda18dce2c658c23f4ca91eb372cc3c"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_kn.json",
+          "bytes": 7698,
+          "git_blob_id": "97ee153363f027f051998c263e1f22378be5839d"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ko.json",
+          "bytes": 7566,
+          "git_blob_id": "601cffb0c779ac4a620cb28a8e93900bf8057cc2"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ml.json",
+          "bytes": 7639,
+          "git_blob_id": "b75c9028a2bf671ab7535a5f5dd62ca31d416135"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_mr.json",
+          "bytes": 7591,
+          "git_blob_id": "fe4fc933c2f06c2b1af1719515fd1ff1f48c634d"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ms.json",
+          "bytes": 7564,
+          "git_blob_id": "6027fcb9b909ce21dc96fd9a0063c833427c7d7e"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_nl.json",
+          "bytes": 7626,
+          "git_blob_id": "4435ae9907a717d856a0171bfaa5bd32b1f37687"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_no.json",
+          "bytes": 7566,
+          "git_blob_id": "d5d48cd48076311c9470ccdfd92d8434dfaa42c8"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_or.json",
+          "bytes": 7434,
+          "git_blob_id": "ec477bcabd4a625b9cc92a3de81be8d88c2f2ce1"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_pa.json",
+          "bytes": 7582,
+          "git_blob_id": "00bce7dfcc0b5c64039e4c1bd1a25f3daebcfc17"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_pl.json",
+          "bytes": 7569,
+          "git_blob_id": "0974bcb7e1823cd797f822812cd3b642fb74bb71"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_pt.json",
+          "bytes": 7557,
+          "git_blob_id": "f9057c5c64743c49409d8990400cf069304df7c5"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ro.json",
+          "bytes": 7574,
+          "git_blob_id": "b87592c41ee0a0576f85a028134cc663a2e77b39"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ru.json",
+          "bytes": 7573,
+          "git_blob_id": "0768cabb6ae7907803ad91992b850a19bac96232"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_sk.json",
+          "bytes": 7578,
+          "git_blob_id": "9d2317fc4d42167482a8fd875bdf295194c19aac"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_sv.json",
+          "bytes": 7584,
+          "git_blob_id": "8da079b61b729cead0038f29a1e365dcc5ae6dde"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ta.json",
+          "bytes": 7452,
+          "git_blob_id": "a841922312d74538cba654cfae9ec55c5fcf8658"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_te.json",
+          "bytes": 7459,
+          "git_blob_id": "36addd26bca540d4dd77594c6a2abb7eae0fd526"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_th.json",
+          "bytes": 7630,
+          "git_blob_id": "6eaa06b962e30a0eeefa02f81d79ec4941452adb"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_tl.json",
+          "bytes": 7602,
+          "git_blob_id": "51d6919505f54d05b8214bd4140d13ceaa9179b5"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_tr.json",
+          "bytes": 7679,
+          "git_blob_id": "587d9d80bfcf65a64fab235eacafff5e31838e89"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_uk.json",
+          "bytes": 7631,
+          "git_blob_id": "e91a3321ff990ad56288e2871ff762c68605b5af"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_ur.json",
+          "bytes": 7628,
+          "git_blob_id": "969e1f46d9fba2dbb699031e4c9b556a2e76dbd8"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_vi.json",
+          "bytes": 7644,
+          "git_blob_id": "2376cf791df44285a10fa12b54cbbdde63d38837"
+        },
+        {
+          "path": "web/laci/zonos3_mini_heads_zh.json",
+          "bytes": 7558,
+          "git_blob_id": "a7fe8dd6d4984a37a56dbd747e0734db1ea4da12"
+        },
+        {
+          "path": "web/spk/manifest.json",
+          "bytes": 124805,
+          "git_blob_id": "4d76c6649ae9d9b77999ef291d3b0b39e268838d"
+        },
+        {
+          "path": "web/spk/shard-000.bin",
+          "bytes": 45324544,
+          "hub_sha256": "59fd4b33f87e4cfb6767d926cdca75d01f38b7a324939a8a0304d089477697b6"
+        },
+        {
+          "path": "web/teacher/manifest.json",
+          "bytes": 74269,
+          "git_blob_id": "ca600df05b0a9b340922f47760e756de74b0631d"
+        },
+        {
+          "path": "web/teacher/shard-000.bin",
+          "bytes": 66022400,
+          "hub_sha256": "45be157b2a72487ec18a04592d449a5b84d7f55a85f9ac8bd6d82482f7f2e069"
+        },
+        {
+          "path": "web/teacher/shard-001.bin",
+          "bytes": 65292544,
+          "hub_sha256": "78456248c2b30ce5aa41345c8e2bc2c740f5e0d6e7ae137c42f458c5976f1c9d"
+        },
+        {
+          "path": "web/teacher/shard-002.bin",
+          "bytes": 63361536,
+          "hub_sha256": "9ba9b06d6cd4df50f004fdc676295fe95e8d64531cf3c4a74ba68559be850234"
+        },
+        {
+          "path": "web/teacher/shard-003.bin",
+          "bytes": 65292544,
+          "hub_sha256": "8f312854b2e33c5d4df134024b739aca052db4a50e950376076bbf8d941a1ce3"
+        },
+        {
+          "path": "web/teacher/shard-004.bin",
+          "bytes": 65292544,
+          "hub_sha256": "ee7b9400de3b3d443a3dbe353c87b69ff27e58a9e3d34eb742cea5f19db293fd"
+        },
+        {
+          "path": "web/teacher/shard-005.bin",
+          "bytes": 63361536,
+          "hub_sha256": "3d2257b509f63240107441a020cf92b56243fafac4861b9cc046e4e507f34785"
+        },
+        {
+          "path": "web/teacher/shard-006.bin",
+          "bytes": 65292544,
+          "hub_sha256": "d0b574aa0739956b62b73089a80ac6975f1fdc393e904332a71c893ae1804862"
+        },
+        {
+          "path": "web/teacher/shard-007.bin",
+          "bytes": 65292544,
+          "hub_sha256": "75280269f68c110ee72057e5c975f2e0004bf253dd56c9b480f32e44d20c2085"
+        },
+        {
+          "path": "web/teacher/shard-008.bin",
+          "bytes": 63361536,
+          "hub_sha256": "65aad23a764fea1a951283507fabbb732415e974e70a6bfc0f8e359e38d35cd1"
+        },
+        {
+          "path": "web/teacher/shard-009.bin",
+          "bytes": 65292544,
+          "hub_sha256": "c12c75cff05ad241b534f87436c866ab1933eaa7ea23c2f69ae98cf213afb98d"
+        },
+        {
+          "path": "web/teacher/shard-010.bin",
+          "bytes": 65292544,
+          "hub_sha256": "9d76c93e62b9e78e8f8fd8191cbcb61f5f23fbdbfe8d49b4fb55433954963a88"
+        },
+        {
+          "path": "web/teacher/shard-011.bin",
+          "bytes": 63353344,
+          "hub_sha256": "99e7ee4ecac5310479baf2bb05d1d48d39f59b32918ead649266f6719e68349f"
+        },
+        {
+          "path": "web/voices/Spanish/Rodrigo_es_M_1.codes.npy",
+          "bytes": 6408,
+          "hub_sha256": "1d6ff61ab49a2f3cfeb116afa80adcc33290cd5c7d7cb4c50181f4359c52b1c0"
+        },
+        {
+          "path": "web/voices/Spanish/Rodrigo_es_M_1.embedding.npy",
+          "bytes": 896,
+          "hub_sha256": "0305b7ab40d5d4a1df07ed7aa1c164f64ede1ac4b6250fa56383b4c3ae03e1e1"
+        },
+        {
+          "path": "web/voices/Spanish/Rodrigo_es_M_1.wav",
+          "bytes": 923204,
+          "hub_sha256": "2559c50978b50ad660b82528558047a684b1ff6d3c91dd59691a3c0c13c4eaf5"
+        },
+        {
+          "path": "web/voices/Spanish/Ximena_es_F_1.codes.npy",
+          "bytes": 7968,
+          "hub_sha256": "b571c52d7543867bb2299e0626cea9d6f6c6c9a3bffabc85570baf08897dafb9"
+        },
+        {
+          "path": "web/voices/Spanish/Ximena_es_F_1.embedding.npy",
+          "bytes": 896,
+          "hub_sha256": "b9cc1284c52003705619b37f2c25c59e170d2c70650af39e5692b2fe91782bd6"
+        },
+        {
+          "path": "web/voices/Spanish/Ximena_es_F_1.wav",
+          "bytes": 1152524,
+          "hub_sha256": "6b029ff5ef03907d401d92d9fe037d14ea6eb363c0d4e78512fc13c7b6eedfc0"
+        },
+        {
+          "path": "web/zac-full_mr/manifest.json",
+          "bytes": 153716,
+          "git_blob_id": "3d7f63a873de1c2c3d0ea364c1e16f1f267ea7cd"
+        },
+        {
+          "path": "web/zac-full_mr/shard-000.bin",
+          "bytes": 6291456,
+          "hub_sha256": "10bd894273348c1591287cf452d247d1378a41dade7d343b3daa760d9ed20aae"
+        },
+        {
+          "path": "web/zac-full_mr/shard-001.bin",
+          "bytes": 75497472,
+          "hub_sha256": "0fc3557b110124dc8d9f71900b85c39e758a000b6405134b33a7cc17ac8a03fc"
+        },
+        {
+          "path": "web/zac-full_mr/shard-002.bin",
+          "bytes": 62882816,
+          "hub_sha256": "edb0d58fac946fdba6cd94463f453b0ef4de8d4a42befa5b7f4d2ce8e6034bad"
+        },
+        {
+          "path": "web/zac-full_mr/shard-003.bin",
+          "bytes": 66447360,
+          "hub_sha256": "902e64799746805817e81fc26eeadd115941bded1c51524a2cb4a50fe8aaa17b"
+        },
+        {
+          "path": "web/zac-full_mr/shard-004.bin",
+          "bytes": 66447360,
+          "hub_sha256": "e16af90e03e55cdd2b9b6ec76c0c7ade144565d40896a5f33df44d0d007b63a6"
+        },
+        {
+          "path": "web/zac-full_mr/shard-005.bin",
+          "bytes": 66447360,
+          "hub_sha256": "93e5d679fe6acc6603c1cca7b4a7d73163ad734b5de0e2e55d1b8b733ef96034"
+        },
+        {
+          "path": "web/zac-full_mr/shard-006.bin",
+          "bytes": 66447360,
+          "hub_sha256": "58b221db84dba73941edfc38952073c1eb70318efb26fbc3c3439c76c6edb250"
+        },
+        {
+          "path": "web/zac-full_mr/shard-007.bin",
+          "bytes": 66447360,
+          "hub_sha256": "107d202711bb1baaf8cccca1a194213c4d415e6a141c86a5871c1e8e49ac7e07"
+        },
+        {
+          "path": "web/zac-full_mr/shard-008.bin",
+          "bytes": 66447360,
+          "hub_sha256": "3551daa0d6f187e5f38094aa9e766559e2e5434d00b67ea152f29f793559201f"
+        },
+        {
+          "path": "web/zac-full_mr/shard-009.bin",
+          "bytes": 66447360,
+          "hub_sha256": "cbc2ead7bec46b75ee53526a36e37f6965228a387409edbc03cf0755ab0789e6"
+        },
+        {
+          "path": "web/zac-full_mr/shard-010.bin",
+          "bytes": 66447360,
+          "hub_sha256": "baa365bca0a586479662d96e4f2a790ccc75feee69e2270cfcbe8c999f2dc9bc"
+        },
+        {
+          "path": "web/zac-full_mr/shard-011.bin",
+          "bytes": 66447360,
+          "hub_sha256": "8091f3dcdec0093c4b5884e3fd4ee4193718bd69c750aec6b62350eb1907a6c0"
+        },
+        {
+          "path": "web/zac-full_mr/shard-012.bin",
+          "bytes": 66990080,
+          "hub_sha256": "7b776a66caf3b70a321780eea1525cad3cbb709e379a505db3ac94207db42729"
+        },
+        {
+          "path": "web/zac-full_mr/shard-013.bin",
+          "bytes": 66508800,
+          "hub_sha256": "d5ba8df103638e69e382158bb3d2b5fb7e129eb131839c85bffefc269f19f34d"
+        },
+        {
+          "path": "web/zac-full_mr/shard-014.bin",
+          "bytes": 65516544,
+          "hub_sha256": "b00d95a8be99968aef370c648c1a718a7a9348f33fe976a7a81165789b7c4ff6"
+        },
+        {
+          "path": "web/zac-full_mr/shard-015.bin",
+          "bytes": 64843776,
+          "hub_sha256": "8f43baa48a60274029ae3952e67692fa340a928874b57c45dc5ad9809b68f638"
+        },
+        {
+          "path": "web/zac-full_mr/shard-016.bin",
+          "bytes": 66502656,
+          "hub_sha256": "0d47a573af199ed39e4d7c71303e44df2e10c207a5c0c833fc12649301eebae7"
+        },
+        {
+          "path": "web/zac-full_mr/shard-017.bin",
+          "bytes": 66843648,
+          "hub_sha256": "045710c3d0096d02b512ef4cfbe08d746bf8a35146cf60475df231805be0b342"
+        },
+        {
+          "path": "web/zac-full_mr/shard-018.bin",
+          "bytes": 66634752,
+          "hub_sha256": "2be87bd72b055ec57f079f242e940a2d8e37c7001521788b0bff2bac841316be"
+        },
+        {
+          "path": "web/zac-full_mr/shard-019.bin",
+          "bytes": 22716152,
+          "hub_sha256": "63d8b4b168e049ea5d757b36d65495005f9b3f1edaf1600015049cbee81babac"
+        },
+        {
+          "path": "web/zac/manifest.json",
+          "bytes": 36774,
+          "git_blob_id": "86a6148a9a6ef1f94e091d1ea4a54c6f8e6dcef3"
+        },
+        {
+          "path": "web/zac/shard-000.bin",
+          "bytes": 6291456,
+          "hub_sha256": "10bd894273348c1591287cf452d247d1378a41dade7d343b3daa760d9ed20aae"
+        },
+        {
+          "path": "web/zac/shard-001.bin",
+          "bytes": 75497472,
+          "hub_sha256": "0fc3557b110124dc8d9f71900b85c39e758a000b6405134b33a7cc17ac8a03fc"
+        },
+        {
+          "path": "web/zac/shard-002.bin",
+          "bytes": 66758656,
+          "hub_sha256": "5c54ccdde348b10fcf36029d55d54d021344b81abbcfcdc5197cba19f97013e4"
+        },
+        {
+          "path": "web/zac/shard-003.bin",
+          "bytes": 67106816,
+          "hub_sha256": "234f64c8b089ff2b69a7fb4f2a0b3bc6167b657ea9b54298513c5fb5666c45cf"
+        },
+        {
+          "path": "web/zac/shard-004.bin",
+          "bytes": 29884152,
+          "hub_sha256": "c15a760b8a8164e9922fb59fd798c4295e2a31d308e3853db3d3b63ac6f1fe2e"
+        }
+      ]
+    },
+    {
+      "repository": "Zyphra/Zonos-v0.1-hybrid",
+      "revision": "5b91c392fc599c194d429c00ee4d157ead6f0394",
+      "source": "https://huggingface.co/Zyphra/Zonos-v0.1-hybrid/tree/5b91c392fc599c194d429c00ee4d157ead6f0394",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 1651820416,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 5511,
+          "git_blob_id": "34b58eb9b7f7d978482e969d36346c94f79757a2"
+        },
+        {
+          "path": "config.json",
+          "bytes": 3198,
+          "git_blob_id": "8d2bca9ba47eb8dd049a12c710d0a5dfecdf3530"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 3303692816,
+          "hub_sha256": "04e02e5542dd6968ad79942b014e317623efc671ea54b57069d3016e7aa3cceb"
+        }
+      ]
+    },
+    {
+      "repository": "Zyphra/Zonos-v0.1-transformer",
+      "revision": "9d8331fc49cb5ba8aad2bb56cafd809c66598f4e",
+      "source": "https://huggingface.co/Zyphra/Zonos-v0.1-transformer/tree/9d8331fc49cb5ba8aad2bb56cafd809c66598f4e",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 1624411136,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 5511,
+          "git_blob_id": "84ae4fb3f7a5df209e8067c1fa0722ab2c78331e"
+        },
+        {
+          "path": "config.json",
+          "bytes": 2520,
+          "git_blob_id": "038f13ea4dedf115d6b5f89a3d3e3879b2bd0501"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 3248848864,
+          "hub_sha256": "4ac68319d6b8c1b29b94b8801ca41a93a5fc458f4b1d4bbbe5045b2ee77efcf0"
+        }
+      ]
+    },
+    {
+      "repository": "fishaudio/s2-pro",
+      "revision": "1de9996b6be38b745688de084d87a5633f714e4e",
+      "source": "https://huggingface.co/fishaudio/s2-pro/tree/1de9996b6be38b745688de084d87a5633f714e4e",
+      "license_declared": "other",
+      "gated": false,
+      "parameters_reported_by_hub": 4561852416,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1619,
+          "git_blob_id": "d5f62335ceb0f6d3dd5b48d7cbc97c7ba24d43d7"
+        },
+        {
+          "path": "LICENSE.md",
+          "bytes": 10360,
+          "git_blob_id": "b469a1a983b3f961e839881fc0ea5c4eb82ec4be"
+        },
+        {
+          "path": "README.md",
+          "bytes": 5117,
+          "git_blob_id": "afb5f3a5d842294faf1f65dd0f93b38b65ad64cb"
+        },
+        {
+          "path": "chat_template.jinja",
+          "bytes": 4116,
+          "git_blob_id": "699ff8df401fe4788525e9c1f9b86a99eadd6230"
+        },
+        {
+          "path": "codec.pth",
+          "bytes": 1871099728,
+          "hub_sha256": "74fc41c5a7151c6f350af8bd7e5d6e3accfcc7f3dfbfac23afd35af07052bb2f"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1863,
+          "git_blob_id": "5214fbf56c44b20d00b1d5654d68b3b1f9ec9ea5"
+        },
+        {
+          "path": "model-00001-of-00002.safetensors",
+          "bytes": 4986872984,
+          "hub_sha256": "c4218e8ac93be83b35eee30b4f94cb2e9b5ecff40f3e21611438d2f4f8804aad"
+        },
+        {
+          "path": "model-00002-of-00002.safetensors",
+          "bytes": 4136876104,
+          "hub_sha256": "76738d23465deaac431433232c0762908cc99a6eddc3d49f67307d92680827be"
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "bytes": 32686,
+          "git_blob_id": "4a355d7d68ae0885db2c3ed3e2d9846420eef9a1"
+        },
+        {
+          "path": "overview.png",
+          "bytes": 3544504,
+          "hub_sha256": "f77da18e7d3cf59182fb714fc6c1bc526e7877b538e6380d8f002e84e8c56ea9"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 101864,
+          "git_blob_id": "7989e2cfbbfec23cfe75e17cb5494c2354a1769e"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 12217872,
+          "hub_sha256": "f24e08099d45a8adf3f52f5f0b03276e433bb9d689bb15fcbcc48ce58744588b"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 860832,
+          "git_blob_id": "47a7c4ee0e88f50904020eec33f723cec6933c61"
+        }
+      ]
+    },
+    {
+      "repository": "hexgrad/Kokoro-82M",
+      "revision": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+      "source": "https://huggingface.co/hexgrad/Kokoro-82M/tree/f3ff3571791e39611d31c381e3a41a3af07b4987",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1913,
+          "git_blob_id": "5e51cb80d60d400f8a6930b96feffb99f97fa5d5"
+        },
+        {
+          "path": "DONATE.md",
+          "bytes": 2562,
+          "git_blob_id": "cd202d28b065e6d9eb396ca0c307d01520e1e296"
+        },
+        {
+          "path": "EVAL.md",
+          "bytes": 534,
+          "git_blob_id": "484ac8dcd971465258007528fb8bc4a99cf98633"
+        },
+        {
+          "path": "README.md",
+          "bytes": 6348,
+          "git_blob_id": "d6dc124205ad567631d14cd8700f1af77a861c3f"
+        },
+        {
+          "path": "SAMPLES.md",
+          "bytes": 5956,
+          "git_blob_id": "d970051855ba0d8a16064c718af5dc29bcdd961a"
+        },
+        {
+          "path": "VOICES.md",
+          "bytes": 7625,
+          "git_blob_id": "ed78a806ffa121525449a848624600eae34037c7"
+        },
+        {
+          "path": "config.json",
+          "bytes": 2351,
+          "git_blob_id": "14a726edd3718279eac426630879ff743955b16a"
+        },
+        {
+          "path": "eval/ArtificialAnalysis-2025-02-26.jpeg",
+          "bytes": 939504,
+          "hub_sha256": "a312447a7801982507545380cce5d5ab5ef60081a5edb2001ca096b19f8f4621"
+        },
+        {
+          "path": "eval/TTS_Arena-2025-02-26.jpeg",
+          "bytes": 560066,
+          "hub_sha256": "f2caf29f9ad1108cdbf892dc6713423882a8e006c99930f61a17e15a79c3ef6f"
+        },
+        {
+          "path": "eval/TTS_Spaces_Arena-2025-02-26.jpeg",
+          "bytes": 515255,
+          "hub_sha256": "b095b1048199fd2b23971595226c1c29200a779ff310c90273b766aa3f725fc9"
+        },
+        {
+          "path": "kokoro-v1_0.pth",
+          "bytes": 327212226,
+          "hub_sha256": "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4"
+        },
+        {
+          "path": "voices/ef_dora.pt",
+          "bytes": 523420,
+          "hub_sha256": "d9d69b0f8a2b87a345f269d89639f89dfbd1a6c9da0c498ae36dd34afcf35530"
+        },
+        {
+          "path": "voices/em_alex.pt",
+          "bytes": 523420,
+          "hub_sha256": "5eac53f767c3f31a081918ba531969aea850bed18fe56419b804d642c6973431"
+        },
+        {
+          "path": "voices/em_santa.pt",
+          "bytes": 523430,
+          "hub_sha256": "aa8620cb96cec705823efca0d956a63e158e09ad41aca934d354b7f0778f63cb"
+        }
+      ]
+    },
+    {
+      "repository": "kyutai/pocket-tts",
+      "revision": "db04f0e653473e5c7333c69686ac92b7460b0c1d",
+      "source": "https://huggingface.co/kyutai/pocket-tts/tree/db04f0e653473e5c7333c69686ac92b7460b0c1d",
+      "license_declared": "cc-by-4.0",
+      "gated": "auto",
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": "languages/spanish/model.safetensors",
+          "bytes": 219029196,
+          "hub_sha256": "ca87ef1aadc9280a97358a5250d8a508e15b5c10d502e8e1c1d4afd4d784de96"
+        },
+        {
+          "path": "languages/spanish/tokenizer.json",
+          "bytes": 246610,
+          "git_blob_id": "3688d1dc50e27ea062c46d0472b1ba82fdbcb7c2"
+        },
+        {
+          "path": "languages/spanish/tokenizer.model",
+          "bytes": 61063,
+          "hub_sha256": "9714c8ce180d8147ab4c1406cd759619828f95d7000c87c41dc9ccec527a3e89"
+        },
+        {
+          "path": "languages/spanish_24l/model.safetensors",
+          "bytes": 672178676,
+          "hub_sha256": "c5ce7e8b8fa3cf0e59d4dc2befa301ed73a49e2506dcc73a6470fc298d034840"
+        },
+        {
+          "path": "languages/spanish_24l/tokenizer.json",
+          "bytes": 246610,
+          "git_blob_id": "3688d1dc50e27ea062c46d0472b1ba82fdbcb7c2"
+        },
+        {
+          "path": "languages/spanish_24l/tokenizer.model",
+          "bytes": 61063,
+          "hub_sha256": "9714c8ce180d8147ab4c1406cd759619828f95d7000c87c41dc9ccec527a3e89"
+        }
+      ]
+    },
+    {
+      "repository": "litert-community/pocket-tts",
+      "revision": "00c866f2397788f514ab6bbcb931be22afc3b58f",
+      "source": "https://huggingface.co/litert-community/pocket-tts/tree/00c866f2397788f514ab6bbcb931be22afc3b58f",
+      "license_declared": "cc-by-4.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 2028,
+          "git_blob_id": "e9002804134c0fffd551c077d546623232d1da23"
+        },
+        {
+          "path": "README.md",
+          "bytes": 18766,
+          "git_blob_id": "f971e64f3f4871fceb400af185f1acdf32fc125f"
+        },
+        {
+          "path": "pocket_tts_de_int8.litertlm",
+          "bytes": 126353416,
+          "hub_sha256": "2754f69cc739f26a60489e7033975e31ada679ac191e3d07d5696148dacabb50"
+        },
+        {
+          "path": "pocket_tts_en_int8.litertlm",
+          "bytes": 162766856,
+          "hub_sha256": "465e0083cd61188772aed76160b07af0dcf59057497d7659f43f3f2b13a174a1"
+        },
+        {
+          "path": "pocket_tts_es_int8.litertlm",
+          "bytes": 126033928,
+          "hub_sha256": "5100595c1baf614539738dfef90105511fe59c47308ef27ad886c790e247a267"
+        },
+        {
+          "path": "pocket_tts_fr_int8.litertlm",
+          "bytes": 127090696,
+          "hub_sha256": "6885614825d59fa5b48eb32d5f79ee11b4ea2b0a603d2508354ba88005b200eb"
+        },
+        {
+          "path": "pocket_tts_int8.litertlm",
+          "bytes": 760061960,
+          "hub_sha256": "9c5427cf3fe2d6680f8268e1c06537496be52d818ef12233a461bf193f314b3c"
+        },
+        {
+          "path": "pocket_tts_it_int8.litertlm",
+          "bytes": 125370376,
+          "hub_sha256": "28fe0a618ca7fda55e8f138db955d0f74470ed10be8f4910d081bbbbc789974c"
+        },
+        {
+          "path": "pocket_tts_nl_int8.litertlm",
+          "bytes": 125247496,
+          "hub_sha256": "e38af0d6b726c550548b0126c5563245d9ac563c6669b66af924a2b545b51387"
+        },
+        {
+          "path": "pocket_tts_pt_int8.litertlm",
+          "bytes": 126427144,
+          "hub_sha256": "4d71e3097906d8373e5dcf86297ee366d9d8c00022fbd9ea59d6bc8531173e1f"
+        }
+      ]
+    },
+    {
+      "repository": "luweigen/qwen3-tts-1.7b-android",
+      "revision": "74775a046c228f58485bdb6f17ed8eed22552046",
+      "source": "https://huggingface.co/luweigen/qwen3-tts-1.7b-android/tree/74775a046c228f58485bdb6f17ed8eed22552046",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1651,
+          "git_blob_id": "43d44ed2f2eecc7e0b61b52ab992b5c65a49a9c4"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3263,
+          "git_blob_id": "35c5b183e941262be36ab0053e8e2b62a209bb1b"
+        },
+        {
+          "path": "qwen3-tts-1.7b-cp-q4_0.gguf",
+          "bytes": 44336352,
+          "hub_sha256": "9fda3d678d067b67ab23fd2d6f12d28103760b9a3f35a7db80abbc195304c62f"
+        },
+        {
+          "path": "qwen3-tts-1.7b-cp-tables.bin",
+          "bytes": 264245272,
+          "hub_sha256": "39ff563e5eca5818206509c4c823c86ca79215813aa3b2066d18dd7e4d8831ef"
+        },
+        {
+          "path": "qwen3-tts-1.7b-talker-q4_0.gguf",
+          "bytes": 982979648,
+          "hub_sha256": "52ce08830662c723da697e56d524ed5ef23b54c77b6ade6b76a7c00398a69212"
+        },
+        {
+          "path": "rvq-tables.bin",
+          "bytes": 33554452,
+          "hub_sha256": "c9a48c486ecf3df836178addbae697764dcf96cbc20df740f0888a97377c440a"
+        },
+        {
+          "path": "vocoder-w45s.htp_ctx.onnx",
+          "bytes": 715,
+          "hub_sha256": "c4f4777b1fcc8129d50115b01bb2e6b45f0e21ca7b5e2cae22c122cb4d0f5395"
+        },
+        {
+          "path": "vocoder-w75.htp.onnx",
+          "bytes": 421904998,
+          "hub_sha256": "854c36fe0981b97943b6eaa18ee511411f3c373fdecaa36218579cc50f59fd27"
+        },
+        {
+          "path": "vocoder-w75s.htp_ctx.onnx",
+          "bytes": 717,
+          "hub_sha256": "7ec255f5cf47f7464cc5728b1629631fbe193173ad7c51c83292dfe88492279c"
+        },
+        {
+          "path": "vocoder-w75w45.htp_ctx_qnn.bin",
+          "bytes": 295374848,
+          "hub_sha256": "2d285732e0ee7710aea561a7253ac5de2a87be80d2f100ae0460085097d77f80"
+        }
+      ]
+    },
+    {
+      "repository": "openbmb/VoxCPM1.5",
+      "revision": "cdaae72f8ca2d51971c93f0a02430c4209016f6b",
+      "source": "https://huggingface.co/openbmb/VoxCPM1.5/tree/cdaae72f8ca2d51971c93f0a02430c4209016f6b",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 801729856,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1579,
+          "git_blob_id": "f8c88fbdeadf350afa747fb3b0ee2e5166d52b48"
+        },
+        {
+          "path": "README.md",
+          "bytes": 13684,
+          "git_blob_id": "b89bd15c2332f4163b7c2fce95030e4443890291"
+        },
+        {
+          "path": "assets/voxcpm_logo.png",
+          "bytes": 24487,
+          "git_blob_id": "7a9cffe0c101536cbf47eb4f998be2238377b4d1"
+        },
+        {
+          "path": "assets/voxcpm_model.png",
+          "bytes": 144982,
+          "hub_sha256": "49f6eb7998135ad49f5dd0ee1fa2c099d79a016ab59fe29fc039f7f32ef8f5ca"
+        },
+        {
+          "path": "audiovae.pth",
+          "bytes": 346023712,
+          "hub_sha256": "8160987a7f10acd4c49b72a9a3e974c0b5c1c786538cd4bcaac5f2df388c0f14"
+        },
+        {
+          "path": "config.json",
+          "bytes": 2831,
+          "git_blob_id": "f836f4aea82ba5f17184b0f810e2b63cc590632e"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 1603516600,
+          "hub_sha256": "7e97ee2cd2ca891662f7da368921df08368a616410afe67461253e4dcd3823cc"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 1632,
+          "git_blob_id": "8619dda6f3eb6d60d0a1bb274820054e46f41699"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3676778,
+          "git_blob_id": "5405eda8fc32d18fb5a304cb1e292abf6c61dc3f"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 4952,
+          "git_blob_id": "213f667d43be76ffdf226393fe58375f913747fc"
+        }
+      ]
+    },
+    {
+      "repository": "openbmb/VoxCPM2",
+      "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+      "source": "https://huggingface.co/openbmb/VoxCPM2/tree/7936080b41163874f38610f46f438e2c0757f9fd",
+      "license_declared": "apache-2.0",
+      "gated": false,
+      "parameters_reported_by_hub": 2290004544,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1519,
+          "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+        },
+        {
+          "path": "README.md",
+          "bytes": 7903,
+          "git_blob_id": "8d79f2bfb65aef510fe19cf67113bbaef976e8bf"
+        },
+        {
+          "path": "audiovae.pth",
+          "bytes": 376951122,
+          "hub_sha256": "94b5d51e107e0507d4acc976cfdadb64edd6fd06d1f751dadbf2fd1594274bf1"
+        },
+        {
+          "path": "config.json",
+          "bytes": 4336,
+          "git_blob_id": "792f1c223ed607f9e508c0a0deb15dd9532483be"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 4580080592,
+          "hub_sha256": "f7f964cfa9da23653baec6e6f7750719977ad944ed9f95fe52fe3a620506891d"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 1632,
+          "git_blob_id": "8619dda6f3eb6d60d0a1bb274820054e46f41699"
+        },
+        {
+          "path": "tokenization_voxcpm2.py",
+          "bytes": 2895,
+          "git_blob_id": "e7d768677298d058fa6ef8b160e3ca4430997fad"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3676772,
+          "git_blob_id": "41a5c2a8dba4058dd1ad73fb898abf5e4f64f0f9"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 5059,
+          "git_blob_id": "fecf4cdae73b57053cac2ad34c67febbe4e4f08b"
+        }
+      ]
+    },
+    {
+      "repository": "rhasspy/piper-voices",
+      "revision": "7d1912925c997866f80a3948d2122926c87a6058",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/7d1912925c997866f80a3948d2122926c87a6058",
+      "license_declared": "mit",
+      "gated": false,
+      "parameters_reported_by_hub": null,
+      "files": [
+        {
+          "path": "es/es_ES/davefx/medium/MODEL_CARD",
+          "bytes": 418,
+          "git_blob_id": "bed1bd84630f673723d4b9bd4bd8b4b56729eef8"
+        },
+        {
+          "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
+          "bytes": 63221984,
+          "hub_sha256": "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"
+        },
+        {
+          "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json",
+          "bytes": 6175,
+          "git_blob_id": "ad50e483216781ad2393d17d941446320a8f97d4"
+        },
+        {
+          "path": "es/es_ES/davefx/medium/samples/speaker_0.mp3",
+          "bytes": 185381,
+          "hub_sha256": "32eb568526e8499e1bd5652ca5252164ce61a32b41b0da6372f0fdd82b249515"
+        }
+      ]
+    }
+  ]
+}

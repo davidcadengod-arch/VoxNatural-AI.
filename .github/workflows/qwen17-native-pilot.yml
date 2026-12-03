@@ -1,0 +1,244 @@
+name: Experimental Qwen3-TTS native GGUF
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths: ['.github/workflows/qwen17-native-pilot.yml', 'scripts/qwen-android/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SOURCE_REVISION: 16bb5afcd06311031c72a8488f8d59660dc2fb46
+  MODEL_REVISION: b7ee2e8c7459c3bea99da23e3d178125a7d1713c
+  TALKER_Q8_SHA: cab2cff67a0a557310febe558dc83076b28ed790e491867eb2751759f4cd89fa
+  VOCODER_BF16_SHA: cc04d7352ff4cb339435cdccf59cf38e6e92f3cf789bc94a6a1b467093bafa18
+jobs:
+  linux-arm64:
+    if: ${{ !contains(github.event.head_commit.message, '[android-build]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(contains(github.event.head_commit.message, '[qwen06]') && '["0.6b"]' || '["0.6b", "1.7b"]') }}
+    env:
+      MODEL_SIZE: ${{ matrix.model }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - name: Build the pinned native CPU runtime
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qwen-native"
+          git init -q "$source_dir"
+          git -C "$source_dir" fetch --depth 1 https://github.com/Danmoreng/qwen3-tts.cpp.git "$SOURCE_REVISION"
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          git -C "$source_dir" submodule update --init --recursive
+          mkdir -p qa-qwen
+          git -C "$source_dir" rev-parse HEAD > qa-qwen/revisions.txt
+          git -C "$source_dir" submodule status --recursive >> qa-qwen/revisions.txt
+          sha256sum "$source_dir/LICENSE" "$source_dir/ggml/LICENSE" > qa-qwen/licenses.sha256
+          lscpu > qa-qwen/cpu.txt
+          cmake -S "$source_dir" -B "$source_dir/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DQWEN3_TTS_TIMING=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
+          cmake --build "$source_dir/build" -j 4 --target qwen3-tts-cli 2>&1 | tee qa-qwen/build.log
+      - name: Verify the two talkers and their shared BF16 vocoder
+        run: |
+          set -euo pipefail
+          models="$RUNNER_TEMP/qwen-gguf"
+          mkdir -p "$models"
+          case "$MODEL_SIZE" in
+            0.6b)
+              q8=4eb38675c736ed6ac72012846ac8d6ef80e5af8bc05726870f0b3a6569588519
+              bf16=389a153f03e16913eaa8cd8da730a36944ea7e783f9cd17457c00c3de8a28d3e
+              ;;
+            1.7b)
+              q8="$TALKER_Q8_SHA"
+              bf16=dd5d70d3f7d09ffc707f4c25eabb1773e0f1f568e02c17ca72a08592334c276c
+              ;;
+            *) exit 1 ;;
+          esac
+          printf '%s  %s\n' "$q8" "qwen-talker-$MODEL_SIZE-customvoice-Q8_0.gguf" \
+            "$bf16" "qwen-talker-$MODEL_SIZE-customvoice-BF16.gguf" \
+            "$VOCODER_BF16_SHA" qwen-tokenizer-12hz-BF16.gguf > qa-qwen/inputs.sha256
+          while read -r checksum name; do
+            curl -fL --silent --show-error --retry 3 \
+              "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/$MODEL_REVISION/$name" -o "$models/$name"
+          done < qa-qwen/inputs.sha256
+          (cd "$models" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-qwen/inputs.sha256") \
+            | tee qa-qwen/input-verification.txt
+          wc -c "$models"/*.gguf > qa-qwen/input-bytes.txt
+      - name: Synthesize the same Spanish text and speaker for each precision
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          cli="$RUNNER_TEMP/qwen-native/build/qwen3-tts-cli"
+          models="$RUNNER_TEMP/qwen-gguf"
+          export QWEN3_TTS_CODE_PRED_DEDICATED_SCHED=0 QWEN3_TTS_TALKER_REPLAY_GRAPHS=0
+          printf '%s\n' 'El tren se detuvo antes de llegar al pueblo. Afuera, la neblina cubría los árboles más bajos.' > qa-qwen/text.txt
+          failures=0
+          for configuration in 'Q8_0 W8D' 'BF16 B1V'; do
+            read -r precision code <<< "$configuration"
+            if ! timeout -k 15 300 /usr/bin/time -v -o "qa-qwen/$code.resources" "$cli" \
+              -m "$models" --model-name "qwen-talker-$MODEL_SIZE-customvoice-$precision.gguf" \
+              --codec-model "$models/qwen-tokenizer-12hz-BF16.gguf" \
+              --speaker ryan --language es --threads 1 --seed 724 --max-tokens 192 \
+              --text "$(cat qa-qwen/text.txt)" --output "qa-qwen/$code.wav" \
+              2>&1 | tee "qa-qwen/$code.log"; then
+              failures=$((failures + 1))
+              continue
+            fi
+            if python3 - "qa-qwen/$code.wav" <<'PY'
+          import array
+          import statistics
+          import sys
+          import wave
+          with wave.open(sys.argv[1], 'rb') as recording:
+              assert recording.getsampwidth() == 2 and recording.getnchannels() == 1
+              assert recording.getnframes() > recording.getframerate()
+              pcm = array.array('h', recording.readframes(recording.getnframes()))
+              assert statistics.pstdev(pcm) > 98
+              print(sys.argv[1], recording.getnframes() / recording.getframerate())
+          PY
+            then
+              (cd qa-qwen && sha256sum "$code.wav") >> qa-qwen/WAV.sha256
+            else
+              failures=$((failures + 1))
+            fi
+          done
+          test "$failures" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qwen-${{ matrix.model }}-linux-arm64-evidence
+          path: qa-qwen/
+
+  android-arm64:
+    if: ${{ !contains(github.event.head_commit.message, '[qwen06]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Cross-compile the CPU CLI and JNI targets for Android 15
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/qwen-native"
+          git init -q "$source_dir"
+          git -C "$source_dir" fetch --depth 1 https://github.com/Danmoreng/qwen3-tts.cpp.git "$SOURCE_REVISION"
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          git -C "$source_dir" submodule update --init --recursive
+          sdkmanager_path="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
+          test -x "$sdkmanager_path"
+          echo "sdkmanager_path=$sdkmanager_path" >> "$GITHUB_ENV"
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'ndk;27.2.12479018'
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          mkdir -p qa-qwen17-android
+          # Use the NDK's ARM target ISA instead of probing the x86 build host.
+          sed -i 's/ -march=native//' "$source_dir/CMakeLists.txt"
+          # Android's JavaVM C++ wrapper takes JNIEnv** instead of void**.
+          sed -i 's/void\* attached_env = nullptr;/JNIEnv* attached_env = nullptr;/' "$source_dir/src/qwen3_tts_jni.cpp"
+          cp scripts/qwen-android/bridge.cpp "$source_dir/src/vox-qwen-probe.cpp"
+          cat >> "$source_dir/CMakeLists.txt" <<'CMAKE'
+          add_library(qwen_android_probe SHARED src/vox-qwen-probe.cpp)
+          target_link_libraries(qwen_android_probe PRIVATE qwen3_tts JNI::JNI log)
+          CMAKE
+          git -C "$source_dir" diff -- CMakeLists.txt src/qwen3_tts_jni.cpp > qa-qwen17-android/cross-build.patch
+          cmake -S "$source_dir" -B "$source_dir/android" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-35 -DANDROID_STL=c++_static \
+            -DQWEN3_TTS_BUILD_SHARED=ON -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF 2>&1 | tee qa-qwen17-android/configure.log
+          cmake --build "$source_dir/android" -j 4 --target qwen3-tts-cli qwen3_tts_jni qwen_android_probe \
+            2>&1 | tee qa-qwen17-android/build.log
+          cd "$source_dir/android"
+          readelf -h -d qwen3-tts-cli > "$GITHUB_WORKSPACE/qa-qwen17-android/cli-elf.txt"
+          readelf -h -d libqwen3_tts_jni.so > "$GITHUB_WORKSPACE/qa-qwen17-android/jni-elf.txt"
+          grep -q AArch64 "$GITHUB_WORKSPACE/qa-qwen17-android/jni-elf.txt"
+          sha256sum qwen3-tts-cli libqwen3_tts_jni.so libqwen_android_probe.so > "$GITHUB_WORKSPACE/qa-qwen17-android/ELF.sha256"
+      - name: Provision and verify the Android-only Q8 input files
+        run: |
+          set -euo pipefail
+          library=scripts/qwen-android/src/main/jniLibs/arm64-v8a
+          mkdir -p "$library"
+          cp "$RUNNER_TEMP/qwen-native/android/libqwen_android_probe.so" "$library/"
+          gradle --project-dir scripts/qwen-android :assembleDebug --no-daemon 2>&1 | tee qa-qwen17-android/gradle.log
+          models="$RUNNER_TEMP/qwen-android-models"
+          mkdir -p "$models"
+          printf '%s  %s\n' "$TALKER_Q8_SHA" qwen-talker-1.7b-customvoice-Q8_0.gguf \
+            "$VOCODER_BF16_SHA" qwen-tokenizer-12hz-BF16.gguf > qa-qwen17-android/inputs.sha256
+          while read -r checksum name; do
+            curl -fL --silent --show-error --retry 3 \
+              "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/$MODEL_REVISION/$name" -o "$models/$name"
+          done < qa-qwen17-android/inputs.sha256
+          (cd "$models" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-qwen17-android/inputs.sha256") \
+            | tee qa-qwen17-android/input-verification.txt
+      - name: Run the ARM64 process and verify speech in Android airplane mode
+        run: |
+          set -euo pipefail
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          test -r /dev/kvm && test -w /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" emulator platform-tools "$image"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/qwen-avds" ANDROID_USER_HOME="$RUNNER_TEMP/qwen-android-home"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          avd_path="$ANDROID_AVD_HOME/qwen-qa.avd"
+          echo no | "$(dirname "$sdkmanager_path")/avdmanager" create avd --force --name qwen-qa --package "$image" --path "$avd_path"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/qwen-qa.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd qwen-qa -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 5120 -partition-size 6000 > qa-qwen17-android/emulator.log 2>&1 </dev/null &
+          booted=false
+          for attempt in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              booted=true
+              break
+            fi
+            sleep 3
+          done
+          "$booted"
+          package=com.voxnatural.lab.qwen
+          adb install --abi arm64-v8a scripts/qwen-android/build/outputs/apk/debug/*.apk
+          adb shell dumpsys package "$package" | grep -F 'primaryCpuAbi=arm64-v8a' > qa-qwen17-android/abi.txt
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell run-as "$package" mkdir -p files/models
+          tar -C "$RUNNER_TEMP/qwen-android-models" -cf - . | adb shell -T run-as "$package" tar -xf - -C files/models
+          capture_trace() {
+            adb logcat -d -s QwenProbe AndroidRuntime libc DEBUG > qa-qwen17-android/device.log
+            if adb shell run-as "$package" test -s cache/qwen-android.wav.first.wav; then
+              adb exec-out run-as "$package" cat cache/qwen-android.wav.first.wav > qa-qwen17-android/first-chunk.wav
+            fi
+          }
+          trap capture_trace EXIT
+          timeout -k 15 480 adb shell am instrument -w "$package/.QwenPilot" | tee qa-qwen17-android/test.txt
+          grep -Fxq 'INSTRUMENTATION_RESULT: status=ok' qa-qwen17-android/test.txt
+          for f in qwen-android.wav qwen-android.json; do
+            adb exec-out run-as "$package" cat "cache/$f" > "qa-qwen17-android/$f"
+          done
+          python3 - <<'PY'
+          import array
+          import json
+          import statistics
+          import wave
+          from pathlib import Path
+
+          output = Path('qa-qwen17-android')
+          report = json.loads((output / 'qwen-android.json').read_text())
+          with wave.open(str(output / 'qwen-android.wav'), 'rb') as wav:
+              assert wav.getsampwidth() == 2 and wav.getnchannels() == 1
+              assert wav.getframerate() == report['sample_rate'] and wav.getnframes() == report['frames']
+              assert statistics.pstdev(array.array('h', wav.readframes(wav.getnframes()))) > 98
+          PY
+          (cd qa-qwen17-android && sha256sum qwen-android.wav) > qa-qwen17-android/WAV.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qwen17-android-arm64-evidence
+          path: qa-qwen17-android/

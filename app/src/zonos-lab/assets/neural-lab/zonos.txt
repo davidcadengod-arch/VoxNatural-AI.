@@ -1,0 +1,4 @@
+ZONOS3-Mini · Zyphra · Apache-2.0
+https://huggingface.co/Zyphra/ZONOS3-Mini/tree/2921b8821772b0bd10a04456863d21abf9d2f283
+https://github.com/Zyphra/Zonos3/tree/a50e14117d99181ba7f28047b451ba03ba1a09a9
+Piloto ARM64 con decodificador ZAC keep2 y cadencia propia del modelo.

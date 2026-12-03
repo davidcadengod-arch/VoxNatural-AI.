@@ -1,0 +1,114 @@
+name: Experimental neural pilots (CPU)
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths:
+      - '.github/workflows/neural-pilots.yml'
+      - 'scripts/neural-pilot.py'
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: JSON list of cases to evaluate
+        type: string
+        default: '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full", "zonos-joy", "zonos-grief"]'
+      arm64:
+        description: Run the selected ZONOS cases on the standard Linux ARM64 runner
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  cpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        # A tagged commit can repeat a subset without running unrelated CPU pilots.
+        model: >-
+          ${{ fromJSON(inputs.cases
+              || (contains(github.event.head_commit.message, '[linux-arm-pilot]') && '["zonos-keep2", "zonos-full"]')
+              || (contains(github.event.head_commit.message, '[kitten-pilot]') && '["kitten-packed", "kitten-full"]')
+              || (contains(github.event.head_commit.message, '[zonos-pilot]') && '["zonos-keep2", "zonos-joy", "zonos-grief"]')
+              || '["moss", "qwen06", "qwen17", "chatterbox", "chatterbox-latam", "voxcpm", "kitten-packed", "kitten-full", "zonos-keep2", "zonos-full", "zonos-joy", "zonos-grief"]') }}
+    name: CPU ${{ matrix.model }}
+    runs-on: ${{ (inputs.arm64 || contains(github.event.head_commit.message, '[linux-arm-pilot]')) && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 35
+    env:
+      CASE: ${{ matrix.model }}
+      HF_HUB_DISABLE_XET: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare pinned runtime
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/source"
+          checkout() {
+            git -C "$RUNNER_TEMP/source" fetch --depth 1 "https://github.com/$1.git" "$2"
+            git -C "$RUNNER_TEMP/source" checkout --detach FETCH_HEAD
+          }
+          pip install numpy soundfile
+          case "$CASE" in
+            moss)
+              checkout OpenMOSS/MOSS-TTS-Nano dc75ef90620157bc73cd2950614c79b4eba3ee01
+              pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.0 torchaudio==2.7.0
+              pip install huggingface_hub "$RUNNER_TEMP/source"
+              ;;
+            zonos-*)
+              checkout Zyphra/Zonos3 a50e14117d99181ba7f28047b451ba03ba1a09a9
+              git -C "$RUNNER_TEMP/source" submodule update --init --recursive
+              graph="$RUNNER_TEMP/source/servers/ggml"
+              cmake -S "$graph" -B "$graph/build" -DCMAKE_BUILD_TYPE=Release
+              cmake --build "$graph/build" -j 4 --target zonos3-cli
+              ;;
+            *)
+              if [[ "$CASE" == chatterbox* ]]; then
+                pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+              else
+                pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
+              fi
+              case "$CASE" in
+                qwen*)
+                  checkout QwenLM/Qwen3-TTS 022e286b98fbec7e1e916cb940cdf532cd9f488e
+                  sudo apt-get update -qq
+                  sudo apt-get install -y sox libsox-dev
+                  pip install "$RUNNER_TEMP/source"
+                  ;;
+                chatterbox*)
+                  checkout resemble-ai/chatterbox ab55923c27757c90cfcc407baa57dc25a7d25217
+                  pip install "$RUNNER_TEMP/source"
+                  ;;
+                voxcpm)
+                  checkout OpenBMB/VoxCPM 300e4260b509066151d623dc9c0aa922cf82232b
+                  pip install "$RUNNER_TEMP/source"
+                  ;;
+                kitten-*) pip install kittenml==0.9.8 transformers==4.57.1 ;;
+              esac
+              ;;
+          esac
+          pip freeze
+      - name: Verify pinned model inputs
+        run: |
+          mkdir -p qa-lab
+          lscpu > qa-lab/cpu.txt
+          python scripts/neural-pilot.py "$CASE" "$RUNNER_TEMP/weights" --source "$RUNNER_TEMP/source" --fetch
+      - name: Synthesize Spanish corpus locally
+        run: |
+          set -euo pipefail
+          timeout 900 python scripts/neural-pilot.py "$CASE" "$RUNNER_TEMP/weights" --source "$RUNNER_TEMP/source" 2>&1 | tee qa-lab/synthesis.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: laboratory-${{ matrix.model }}
+          path: |
+            qa-lab/inputs.json
+            qa-lab/cpu.txt
+            qa-lab/measurement.json
+            qa-lab/synthesis.log
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: blind-${{ matrix.model }}
+          path: qa-lab/blind/

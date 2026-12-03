@@ -8,9 +8,16 @@ object ConversionIdentity {
   digest.update(ByteBuffer.allocate(4).putInt(bytes.size).array())
   digest.update(bytes)
   if(reference!=null){
-   val b=ByteBuffer.allocate(4+reference.first.size*4)
-   b.putInt(reference.second);reference.first.forEach{b.putFloat(it)}
-   digest.update(b.array())
+   val buffer=ByteBuffer.allocate(8192)
+   buffer.putInt(reference.second)
+   for(sample in reference.first) {
+    if(!buffer.hasRemaining()) {
+     digest.update(buffer.array())
+     buffer.clear()
+    }
+    buffer.putFloat(sample)
+   }
+   digest.update(buffer.array(),0,buffer.position())
   }
   return digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
  }

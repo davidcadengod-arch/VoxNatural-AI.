@@ -1,0 +1,61 @@
+name: Audit the released Supertonic INT8 weights
+on:
+  push:
+    branches: [codex/beta3-audit-qa]
+    paths: ['.github/workflows/supertonic-provenance.yml', 'scripts/supertonic-provenance.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify official and released Supertonic inputs
+        run: |
+          set -euo pipefail
+          mkdir -p qa-supertonic "$RUNNER_TEMP/supertonic-fp"
+          original="$RUNNER_TEMP/supertonic-fp"
+          revision=3cadd1ee6394adea1bd021217a0e650ede09a323
+          echo "$revision" > qa-supertonic/revision.txt
+          cat > qa-supertonic/original.sha256 <<'SUMS'
+          c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db  duration_predictor.onnx
+          c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff  text_encoder.onnx
+          883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c  vector_estimator.onnx
+          085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba  vocoder.onnx
+          SUMS
+          while read -r checksum name; do
+            curl -fLsS --retry 3 "https://huggingface.co/Supertone/supertonic-3/resolve/$revision/onnx/$name" -o "$original/$name"
+          done < qa-supertonic/original.sha256
+          (cd "$original" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-supertonic/original.sha256")
+          archive=sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+          curl -fLsS --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$archive.tar.bz2" \
+            -o "$RUNNER_TEMP/$archive.tar.bz2"
+          printf '%s  %s\n' 82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427 "$archive.tar.bz2" > qa-supertonic/release.sha256
+          (cd "$RUNNER_TEMP" && sha256sum --check --strict "$GITHUB_WORKSPACE/qa-supertonic/release.sha256")
+          tar -xjf "$RUNNER_TEMP/$archive.tar.bz2" -C "$RUNNER_TEMP" "$archive/"{duration_predictor,text_encoder,vector_estimator,vocoder}.int8.onnx
+          echo "SUPERTONIC_RELEASE=$RUNNER_TEMP/$archive" >> "$GITHUB_ENV"
+      - name: Compare quantized initializer values and write the provenance report
+        run: |
+          set -euo pipefail
+          pip install onnx==1.20.1 numpy==2.2.6
+          python scripts/supertonic-provenance.py "$RUNNER_TEMP/supertonic-fp" "$SUPERTONIC_RELEASE" > qa-supertonic/initializers.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path('qa-supertonic/initializers.json').read_text())
+          assert len(report) == 4
+          for component in report:
+              assert component['source_initializers'] > 0 and component['released_initializers'] > 0
+              print(component['model'], component['summary'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supertonic-weight-provenance
+          path: qa-supertonic/
