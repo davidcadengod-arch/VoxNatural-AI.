@@ -102,7 +102,15 @@ jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArr
         fail(env, "ZAC emitted empty or non-finite PCM");
         return nullptr;
     }
-    for (float &sample : audio) sample *= gain;
+    float peak = 0.f;
+    for (float &sample : audio) {
+        sample *= gain;
+        peak = std::max(peak, std::abs(sample));
+    }
+    if (peak < 2.f / 32767.f) {
+        fail(env, "ZONOS emitió un fragmento silencioso. Se puede reintentar la conversión.");
+        return nullptr;
+    }
     if (!wav_pcm16_write(bytes(env, output).c_str(), audio, session.decoder.sample_rate)) {
         fail(env, "The WAV could not be written");
         return nullptr;
