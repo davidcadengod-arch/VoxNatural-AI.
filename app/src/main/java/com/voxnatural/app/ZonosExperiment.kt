@@ -9,7 +9,7 @@ internal const val ZONOS_LAB_DIRECTORY = "zonos-lab-v2"
 
 internal interface NeuralSynthesis : AutoCloseable {
  fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
-  speaker:Int,cue:DeliveryCue,retake:RetakeCadence=RetakeCadence.ORIGINAL)
+  speaker:Int,cue:DeliveryCue,retake:RetakeCadence=RetakeCadence.ORIGINAL,checkActive:()->Unit={})
 }
 
 internal fun openNeuralVoice(context:Context,voice:Int,mode:PocketMode=PocketMode.ORIGINAL,
@@ -49,15 +49,17 @@ internal object ZonosExperiment {
 
  private class ZonosVoice(private val session:Long):NeuralSynthesis {
   override fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
-   speaker:Int,cue:DeliveryCue,retake:RetakeCadence) {
+   speaker:Int,cue:DeliveryCue,retake:RetakeCadence,checkActive:()->Unit) {
    require(speaker==ZONOS_LAB_ID && retake==RetakeCadence.ORIGINAL) { "ZONOS piloto usa una sola voz y su ritmo nativo" }
    val direction=when(cue) {
     DeliveryCue.GRIEF -> "emotions.sad"
     DeliveryCue.JOY -> "emotions.happy"
     else -> null
    }
-   ZonosJni.synthesize(session,text.toByteArray(),out.absolutePath.toByteArray(),direction?.toByteArray())
-   check(validNeuralWav(out)) { "ZONOS no generó un archivo WAV válido" }
+   val steering=direction?.toByteArray()
+   recoverZonosSegment(text,out,checkActive) { passage,candidate,seed ->
+    ZonosJni.synthesize(session,passage.toByteArray(),candidate.absolutePath.toByteArray(),steering,seed)
+   }
   }
 
   override fun close()=ZonosJni.close(session)
@@ -67,6 +69,6 @@ internal object ZonosExperiment {
 internal object ZonosJni {
  init { System.loadLibrary("zonos_pilot") }
  external fun load(backbone:ByteArray,decoder:ByteArray,steering:ByteArray,threads:Int):Long
- external fun synthesize(session:Long,text:ByteArray,out:ByteArray,direction:ByteArray?):LongArray
+ external fun synthesize(session:Long,text:ByteArray,out:ByteArray,direction:ByteArray?,seed:Int):LongArray
  external fun close(session:Long)
 }

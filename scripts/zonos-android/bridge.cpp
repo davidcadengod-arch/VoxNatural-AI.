@@ -33,8 +33,9 @@ std::string bytes(JNIEnv *env, jbyteArray input) {
     return result;
 }
 
-void fail(JNIEnv *env, const char *message) {
-    env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message);
+void fail(JNIEnv *env, const char *message, bool recoverable = false) {
+    env->ThrowNew(env->FindClass(recoverable ? "com/voxnatural/app/ZonosInvalidAudio" :
+            "java/lang/IllegalStateException"), message);
 }
 
 jlong load_session(JNIEnv *env, jbyteArray backbone, jbyteArray decoder, jbyteArray steering, jint threads) {
@@ -54,18 +55,19 @@ jlong load_session(JNIEnv *env, jbyteArray backbone, jbyteArray decoder, jbyteAr
     return reinterpret_cast<jlong>(session.release());
 }
 
-jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArray output, jbyteArray direction) {
+jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArray output, jbyteArray direction,
+        jint seed, bool recoverable_errors) {
     auto &session = *reinterpret_cast<Session *>(handle);
     const auto start = Clock::now();
     const auto text = bytes(env, input);
     zonos3_prompt prompt;
     if (!zonos3_build_prompt(session.backbone, text, {}, prompt)) {
-        fail(env, "The ZONOS text prompt could not be constructed");
+        fail(env, "The ZONOS text prompt could not be constructed", recoverable_errors);
         return nullptr;
     }
     constexpr int max_frames = 400;
     zonos3_sampling sampling;
-    sampling.seed = 724;
+    sampling.seed = seed;
     std::vector<int32_t> generated;
     int eos_frame = -1;
     jlong first = -1;
@@ -83,7 +85,7 @@ jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArr
             }, direction != nullptr ? &steering : nullptr);
     const jlong generation = elapsed(start);
     if (frames <= 0 || frames >= max_frames || first < 0 || eos_frame < 0) {
-        fail(env, "ZONOS stopped without a complete utterance within the laboratory limit");
+        fail(env, "ZONOS stopped without a complete utterance within the laboratory limit", recoverable_errors);
         return nullptr;
     }
     auto codes = zonos3_prefill_codes(session.backbone, prompt);
@@ -91,7 +93,7 @@ jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArr
     std::vector<float> audio;
     if (!zac_decode(session.decoder, codes.data(), prompt.prefill_frames + frames,
             session.backbone.hp.n_codebooks, eos_frame, audio)) {
-        fail(env, "ZAC decoding failed");
+        fail(env, "ZAC decoding failed", recoverable_errors);
         return nullptr;
     }
     auto discard = std::min(audio.size(), static_cast<size_t>(prompt.prefill_frames) *
@@ -99,7 +101,7 @@ jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArr
     audio.erase(audio.begin(), audio.begin() + discard);
     const float gain = zac_output_gain(session.decoder, -1.0);
     if (audio.empty() || std::any_of(audio.begin(), audio.end(), [](float sample) { return !std::isfinite(sample); })) {
-        fail(env, "ZAC emitted empty or non-finite PCM");
+        fail(env, "ZAC emitted empty or non-finite PCM", recoverable_errors);
         return nullptr;
     }
     float peak = 0.f;
@@ -108,7 +110,7 @@ jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArr
         peak = std::max(peak, std::abs(sample));
     }
     if (peak < 2.f / 32767.f) {
-        fail(env, "ZONOS emitió un fragmento silencioso. Se puede reintentar la conversión.");
+        fail(env, "ZONOS emitted silent PCM", recoverable_errors);
         return nullptr;
     }
     if (!wav_pcm16_write(bytes(env, output).c_str(), audio, session.decoder.sample_rate)) {
@@ -130,7 +132,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_load
 
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_synthesize(
         JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray output) {
-    return generate_sample(env, handle, input, output, nullptr);
+    return generate_sample(env, handle, input, output, nullptr, 724, false);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_close(JNIEnv *, jclass, jlong handle) {
@@ -143,8 +145,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_app_ZonosJni_load(
 }
 
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_app_ZonosJni_synthesize(
-        JNIEnv *env, jobject, jlong handle, jbyteArray input, jbyteArray output, jbyteArray direction) {
-    return generate_sample(env, handle, input, output, direction);
+        JNIEnv *env, jobject, jlong handle, jbyteArray input, jbyteArray output, jbyteArray direction, jint seed) {
+    return generate_sample(env, handle, input, output, direction, seed, true);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_app_ZonosJni_close(JNIEnv *env, jobject, jlong handle) {
