@@ -22,7 +22,7 @@ class ZonosPipelineAndroidTest {
   assertEquals(1,Settings.Global.getInt(app.contentResolver,Settings.Global.AIRPLANE_MODE_ON))
   val book=File(app.filesDir,"library/${UUID.randomUUID()}").apply { mkdirs() }
   File(book,"name").writeText("Validación de narración.txt")
-  File(book,"text").writeText("«Te veré mañana», dijo Ana entre lágrimas.")
+  File(book,"text").writeText("«Te veré mañana», dijo Ana entre lágrimas.\n\n«Te veré mañana», dijo Ana con alegría.")
   val jobs=ConversionJobs(app)
   val activity=instrumentation.startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   try {
@@ -51,10 +51,19 @@ class ZonosPipelineAndroidTest {
     } finally { player.release() }
    }
    val parts=completedNeuralParts(book,ZONOS_LAB_ID)
-   assertEquals(DeliveryCue.GRIEF,readPlan(parts,ZONOS_LAB_ID)?.fragments?.first()?.cue)
-   assertTrue(reusableFragment(File(parts,"0.wav"),File(parts,"0.done")))
+   val fragments=requireNotNull(readPlan(parts,ZONOS_LAB_ID)).fragments
+   val grief=fragments.indexOfFirst { it.cue==DeliveryCue.GRIEF }
+   val joy=fragments.indexOfFirst { it.cue==DeliveryCue.JOY }
+   assertTrue(grief>=0 && joy>=0)
+   assertEquals(fragments[grief].text,fragments[joy].text)
+   val griefWav=File(parts,"$grief.wav")
+   val joyWav=File(parts,"$joy.wav")
+   assertTrue(reusableFragment(griefWav,File(parts,"$grief.done")))
+   assertTrue(reusableFragment(joyWav,File(parts,"$joy.done")))
+   assertNotEquals(fragmentDigest(griefWav),fragmentDigest(joyWav))
    val output=File(app.filesDir,"qa-zonos-pipeline").apply { mkdirs() }
-   val evidence=listOf(wav,mp3).map { it.copyTo(File(output,it.name),overwrite=true) }
+   val evidence=listOf(wav,mp3).map { it.copyTo(File(output,it.name),overwrite=true) } +
+    listOf(griefWav.copyTo(File(output,"grief.wav"),overwrite=true),joyWav.copyTo(File(output,"joy.wav"),overwrite=true))
    File(output,"SHA256SUMS").writeText(evidence.joinToString("\n",postfix="\n") { "${fragmentDigest(it)}  ${it.name}" })
    File(output,"installed.txt").writeText(StorageInventory.read(app).evidence())
   } finally {

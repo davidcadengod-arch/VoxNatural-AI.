@@ -51,7 +51,12 @@ internal object ZonosExperiment {
   override fun generateSegment(text:String,out:File,referenceAudio:FloatArray?,referenceSampleRate:Int,
    speaker:Int,cue:DeliveryCue,retake:RetakeCadence) {
    require(speaker==ZONOS_LAB_ID && retake==RetakeCadence.ORIGINAL) { "ZONOS piloto usa una sola voz y su ritmo nativo" }
-   ZonosJni.synthesize(session,text.toByteArray(),out.absolutePath.toByteArray(),cue==DeliveryCue.GRIEF)
+   val direction=when(cue) {
+    DeliveryCue.GRIEF -> "emotions.sad"
+    DeliveryCue.JOY -> "emotions.happy"
+    else -> null
+   }
+   ZonosJni.synthesize(session,text.toByteArray(),out.absolutePath.toByteArray(),direction?.toByteArray())
    check(validNeuralWav(out)) { "ZONOS no generó un archivo WAV válido" }
   }
 
@@ -62,6 +67,6 @@ internal object ZonosExperiment {
 internal object ZonosJni {
  init { System.loadLibrary("zonos_pilot") }
  external fun load(backbone:ByteArray,decoder:ByteArray,steering:ByteArray,threads:Int):Long
- external fun synthesize(session:Long,text:ByteArray,out:ByteArray,grief:Boolean):LongArray
+ external fun synthesize(session:Long,text:ByteArray,out:ByteArray,direction:ByteArray?):LongArray
  external fun close(session:Long)
 }

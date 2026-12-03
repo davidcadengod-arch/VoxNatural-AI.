@@ -54,7 +54,7 @@ jlong load_session(JNIEnv *env, jbyteArray backbone, jbyteArray decoder, jbyteAr
     return reinterpret_cast<jlong>(session.release());
 }
 
-jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArray output, bool grief) {
+jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArray output, jbyteArray direction) {
     auto &session = *reinterpret_cast<Session *>(handle);
     const auto start = Clock::now();
     const auto text = bytes(env, input);
@@ -71,7 +71,7 @@ jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArr
     jlong first = -1;
     zonos3_steering steering;
     std::string error;
-    if (grief && !zonos3_steer_resolve(session.steering, {{"emotions.sad", 2.0}}, {},
+    if (direction != nullptr && !zonos3_steer_resolve(session.steering, {{bytes(env, direction), 2.0}}, {},
             text.size(), 1.0, nullptr, steering, error)) {
         fail(env, error.c_str());
         return nullptr;
@@ -80,7 +80,7 @@ jlongArray generate_sample(JNIEnv *env, jlong handle, jbyteArray input, jbyteArr
             eos_frame, true, nullptr, [&](int, const int32_t *, int) {
                 if (first < 0) first = elapsed(start);
                 return true;
-            }, grief ? &steering : nullptr);
+            }, direction != nullptr ? &steering : nullptr);
     const jlong generation = elapsed(start);
     if (frames <= 0 || frames >= max_frames || first < 0 || eos_frame < 0) {
         fail(env, "ZONOS stopped without a complete utterance within the laboratory limit");
@@ -122,7 +122,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_load
 
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_synthesize(
         JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray output) {
-    return generate_sample(env, handle, input, output, false);
+    return generate_sample(env, handle, input, output, nullptr);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_lab_zonos_ZonosPilot_close(JNIEnv *, jclass, jlong handle) {
@@ -135,8 +135,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_voxnatural_app_ZonosJni_load(
 }
 
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_voxnatural_app_ZonosJni_synthesize(
-        JNIEnv *env, jobject, jlong handle, jbyteArray input, jbyteArray output, jboolean grief) {
-    return generate_sample(env, handle, input, output, grief);
+        JNIEnv *env, jobject, jlong handle, jbyteArray input, jbyteArray output, jbyteArray direction) {
+    return generate_sample(env, handle, input, output, direction);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_voxnatural_app_ZonosJni_close(JNIEnv *env, jobject, jlong handle) {

@@ -48,4 +48,14 @@ class ContextualNarrationTest {
   assertEquals(text,plan.document.chunks.joinToString(" "))
   assertEquals(DeliveryCue.GRIEF,detectDialogues("«Regresaré», dijo Alma entre lágrimas.").single().cue)
  }
+
+ @Test fun mapsExplicitJoyOnlyForTheSupportedEngine() {
+  val text="«Regresaré», dijo Alma con alegría.\nAna dijo: «Llegué», respondió Luisa con alegría."
+  fun plan(voice:Int)=planContextualNarration(text,emptyList(),{ it },ConversionMode.CONTINUOUS,NarrationProfile.LITERARY,voice,emptyMap())
+  val zonos=plan(ZONOS_LAB_ID)
+  assertEquals(1,zonos.cues.count { it==DeliveryCue.JOY })
+  assertEquals("«Regresaré»",zonos.document.chunks[zonos.cues.indexOf(DeliveryCue.JOY)])
+  assertEquals(text.filterNot(Char::isWhitespace),zonos.document.chunks.joinToString("").filterNot(Char::isWhitespace))
+  assertFalse(plan(300).cues.contains(DeliveryCue.JOY))
+ }
 }

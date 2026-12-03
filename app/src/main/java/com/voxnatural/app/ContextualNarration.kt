@@ -14,7 +14,7 @@ internal enum class ConversionMode(val label:String,val summary:String) {
 }
 
 internal enum class DeliveryCue(val rate:Float) {
- NEUTRAL(1f), QUESTION(.98f), EMPHATIC(1.025f), HUSHED(.94f), GRIEF(.95f), TENSE(.965f)
+ NEUTRAL(1f), QUESTION(.98f), EMPHATIC(1.025f), HUSHED(.94f), GRIEF(.95f), TENSE(.965f), JOY(1f)
 }
 
 internal data class DialogueAttribution(val start:Int,val end:Int,val name:String?,val cue:DeliveryCue)
@@ -30,7 +30,7 @@ private val ambiguousNames=setOf("nota","dosis","medicación","tratamiento","dia
 private val explicitQuote=Regex("«[^«»\\n]+»|“[^“”\\n]+”")
 private val dashAttribution=Regex("\\s+[—–]\\s*(?=(?:(?:$NAME) +)?(?:$VERB)(?: +|$))")
 private val inlineTurn=Regex("(?<=[.!?…])\\s+—(?=\\S)(?!(?:(?:$NAME) +)?(?:$VERB)(?: +|$))")
-private val explicitFeeling=Regex("^\\s*(?:,\\s*)?(?:en voz baja|con miedo|con temor|con tristeza|entre lágrimas)(?=[\\s,.!?;—]|$)",
+private val explicitFeeling=Regex("^\\s*(?:,\\s*)?(?:en voz baja|con miedo|con temor|con tristeza|entre lágrimas|con alegría)(?=[\\s,.!?;—]|$)",
  RegexOption.IGNORE_CASE)
 
 internal fun speakerKey(name:String):String=Normalizer.normalize(name.trim(),Normalizer.Form.NFC).lowercase(Locale.ROOT)
@@ -40,6 +40,7 @@ private fun cue(verb:String?,speech:String,after:String=""):DeliveryCue {
   verb in setOf("susurró","murmuró") || after.equals("en voz baja",true) -> DeliveryCue.HUSHED
   verb=="sollozó" || after.equals("con tristeza",true) || after.equals("entre lágrimas",true) -> DeliveryCue.GRIEF
   after.equals("con miedo",true) || after.equals("con temor",true) -> DeliveryCue.TENSE
+  after.equals("con alegría",true) -> DeliveryCue.JOY
   verb in setOf("exclamó","gritó") || speech.trimEnd(' ','»','”').endsWith('!') -> DeliveryCue.EMPHATIC
   verb=="preguntó" || speech.trimEnd(' ','»','”').endsWith('?') -> DeliveryCue.QUESTION
   else -> DeliveryCue.NEUTRAL
@@ -150,12 +151,13 @@ internal fun planContextualNarration(
   while(next<spans.size && spans[next].start<end) {
    val span=spans[next++]
    if(span.start<cursor || span.end>end) continue
+   val delivery=if(span.cue==DeliveryCue.JOY && (voice!=ZONOS_LAB_ID || span.name==null)) DeliveryCue.NEUTRAL else span.cue
    val assigned=span.name?.let(::speakerKey)?.let(assignments::get)?.takeIf { compatibleSpeaker(voice,it) }
-   val split=if(mode==ConversionMode.CAST) span.name!=null || span.cue!=DeliveryCue.NEUTRAL
-    else span.cue!=DeliveryCue.NEUTRAL
+   val split=if(mode==ConversionMode.CAST) span.name!=null || delivery!=DeliveryCue.NEUTRAL
+    else delivery!=DeliveryCue.NEUTRAL
    if(!split) continue
    append(cursor,span.start,DeliveryCue.NEUTRAL,voice,true)
-   append(span.start,span.end,span.cue,if(mode==ConversionMode.CAST) assigned ?: voice else voice,true)
+   append(span.start,span.end,delivery,if(mode==ConversionMode.CAST) assigned ?: voice else voice,true)
    cursor=span.end
   }
   append(cursor,end,DeliveryCue.NEUTRAL,voice,cursor>start)

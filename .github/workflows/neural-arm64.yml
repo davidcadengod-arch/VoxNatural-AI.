@@ -166,7 +166,7 @@ jobs:
           adb shell am instrument -w -e class com.voxnatural.app.ZonosPipelineAndroidTest \
             "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-arm64/voxnatural/test.txt
           grep -E '^OK \(1 test\)' qa-arm64/voxnatural/test.txt
-          for f in audio-400.wav audio-400.mp3 SHA256SUMS installed.txt; do
+          for f in audio-400.wav audio-400.mp3 grief.wav joy.wav SHA256SUMS installed.txt; do
             adb exec-out run-as "$package" cat "files/qa-zonos-pipeline/$f" > "qa-arm64/voxnatural/$f"
           done
           (cd qa-arm64/voxnatural && sha256sum -c SHA256SUMS)
