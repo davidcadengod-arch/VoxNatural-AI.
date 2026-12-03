@@ -28,6 +28,8 @@ class ConvertService:Service(){
  private var generated = 0
  private var generationTime = 0L
  private var generatedCharacters=0L
+ private var endurance:EnduranceRun?=null
+ private var engineLoadMs=0L
  private val jobLock = Any()
 
  override fun onBind(i:Intent?)=null
@@ -49,6 +51,13 @@ class ConvertService:Service(){
    job=job.copy(stage=if(interrupted && stage.active) ConversionStage.STOPPING else stage,
     detail=detail, completed=completed ?: job.completed, total=total ?: job.total, remainingSeconds=remaining)
    jobs.write(id,job)
+   endurance?.let { lab ->
+    try {
+     lab.record(job,generated,generationTime,engineLoadMs)
+    } catch(error:Exception) {
+     android.util.Log.w("VoxEndurance","No se pudo guardar el informe",error)
+    }
+   }
   }
  }
  private fun requestStop(paused:Boolean=false) {
@@ -92,14 +101,17 @@ class ConvertService:Service(){
   if(ConversionJobs.activeBook!=null) return START_NOT_STICKY
   val requested=i?.getStringExtra("id")
   if(requested==null || !bookIdPattern.matches(requested)){stopSelf();return START_NOT_STICKY}
-  val entry=QueuedConversion(requested,i.getIntExtra("sid",-1),PocketMode.read(i.getStringExtra("pocketMode")),
-   NarrationProfile.read(i.getStringExtra("narration")),mode=ConversionMode.read(i.getStringExtra("conversionMode")))
+  val test=if(i.action==RUN_ENDURANCE) EnduranceCase.find(requested) else null
+  if(i.action==RUN_ENDURANCE && test==null) { stopSelf();return START_NOT_STICKY }
+  val entry=if(test!=null) QueuedConversion(requested,ENDURANCE_VOICE,PocketMode.ORIGINAL,NarrationProfile.NEUTRAL)
+   else QueuedConversion(requested,i.getIntExtra("sid",-1),PocketMode.read(i.getStringExtra("pocketMode")),
+    NarrationProfile.read(i.getStringExtra("narration")),mode=ConversionMode.read(i.getStringExtra("conversionMode")))
   handler.removeCallbacks(waitForConditions)
   nightly=null
   nightArmed=false
   drainQueue=false
-  if(!launch(entry,i.getIntExtra("fragment",-1),false,i.getBooleanExtra("acceptFragment",false),
-    RetakeCadence.read(i.getStringExtra("retakeCadence")))) stopSelf()
+  if(!launch(entry,if(test==null) i.getIntExtra("fragment",-1) else -1,false,i.getBooleanExtra("acceptFragment",false),
+    RetakeCadence.read(i.getStringExtra("retakeCadence")),test)) stopSelf()
   return START_NOT_STICKY
  }
 
@@ -135,8 +147,8 @@ class ConvertService:Service(){
  }
 
  private fun launch(entry:QueuedConversion,fragment:Int,fromQueue:Boolean,acceptFragment:Boolean=false,
-  retake:RetakeCadence=RetakeCadence.ORIGINAL):Boolean {
-  val folder=File(filesDir,"library/${entry.book}")
+  retake:RetakeCadence=RetakeCadence.ORIGINAL,test:EnduranceCase?=null):Boolean {
+  val folder=test?.folder(this) ?: File(filesDir,"library/${entry.book}")
   if(!bookIdPattern.matches(entry.book) || !File(folder,"text").isFile) return false
   interrupted=false
   pausedByUser=false
@@ -145,6 +157,8 @@ class ConvertService:Service(){
   generated=0
   generationTime=0
   generatedCharacters=0
+  engineLoadMs=0
+  endurance=test?.let { EnduranceRun(this,it) }
   queuedJob=fromQueue
   id=entry.book
   ConversionJobs.activeBook=id
@@ -213,6 +227,7 @@ class ConvertService:Service(){
   report(ConversionStage.ENCODING)
   val detail=try { Mp3Encoder.encode(wav,mp3); null }
   catch(e:Exception) { "WAV listo; no se pudo actualizar el MP3: "+e.message }
+  endurance?.captureOutputs()
   report(ConversionStage.DONE,detail)
  }
  private fun convert(folder:File){
@@ -324,16 +339,24 @@ class ConvertService:Service(){
       }
      }
      if(available) {
+      endurance?.verifyFragment(f)
       progress(index+1,chunks.size,remainingCharacters=remaining[index+1])
       continue
      }
-     val voice=engine ?: openNeuralVoice(this,sid,mode,profile).also { engine=it }
+     val voice=engine ?: run {
+      val loadStarted=SystemClock.elapsedRealtime()
+      openNeuralVoice(this,sid,mode,profile).also {
+       engine=it
+       engineLoadMs=SystemClock.elapsedRealtime()-loadStarted
+      }
+     }
      val started=SystemClock.elapsedRealtime()
      val staged=File(parts,"$index.wav.tmp")
      try {
       voice.generateSegment(chunk,staged,reference?.first,reference?.second?:0,plan.speakers[index],plan.cues[index],checkActive=::checkActive)
       checkActive()
       publishFragment(staged,f,done)
+      endurance?.verifyFragment(f)
       progress(index+1,chunks.size,started,chunk.length,remaining[index+1])
      } finally { staged.delete() }
     }
@@ -451,6 +474,7 @@ class ConvertService:Service(){
   internal const val RUN_NIGHT = "com.voxnatural.app.conversion.RUN_NIGHT"
   internal const val STOP_NIGHT = "com.voxnatural.app.conversion.STOP_NIGHT"
   internal const val RUN_QUEUE = "com.voxnatural.app.conversion.RUN_QUEUE"
+  internal const val RUN_ENDURANCE = "com.voxnatural.app.conversion.RUN_ENDURANCE"
   internal const val PAUSE = "com.voxnatural.app.conversion.PAUSE"
  }
  override fun onDestroy() {

@@ -1967,6 +1967,7 @@ class MainActivity : Activity() {
    label(block,"Almacenamiento y rendimiento",23)
    actionButton(block,"Cola de conversión") { showPage(Page.QUEUE) }
    actionButton(block,"Uso de almacenamiento",false,::showStorage)
+   actionButton(block,"Laboratorio de diagnóstico",false,::showEnduranceLab)
    label(block,"Espacio libre · ${android.text.format.Formatter.formatFileSize(this,filesDir.usableSpace)}",14)
    actionButton(block,"Limpiar archivos temporales") {
     editorialBuilder().setTitle("¿Limpiar archivos temporales?")
@@ -1998,6 +1999,7 @@ class MainActivity : Activity() {
      docs.listFiles()?.filter { it.isDirectory && it.name!=ConversionJobs.activeBook }?.forEach { folder ->
       remove(File(folder,"audio.tmp"))
       remove(File(folder,"audio.mp3.tmp"))
+     folder.listFiles()?.filter { it.name.endsWith(".merge.tmp") }?.forEach(::remove)
      }
     } finally { synthesisLock.unlock() }
    }
@@ -2005,6 +2007,78 @@ class MainActivity : Activity() {
     if(!isDestroyed) toast(if(removed>0) "Liberado: ${android.text.format.Formatter.formatFileSize(this,removed)}"
      else "Sin archivos temporales antiguos disponibles para limpiar")
    }
+  }
+ }
+
+ private fun showEnduranceLab() {
+  val panel=column().apply { setPadding(dp(20),dp(4),dp(20),dp(12)) }
+  label(panel,"Piper · DaveFX",18)
+  label(panel,"Las duraciones son objetivos. El informe guarda la duración real, el rendimiento y las interrupciones. El material de prueba se guarda aparte de tu biblioteca.",14)
+  val labJobs=ConversionJobs(this)
+  val rows=EnduranceCase.entries.map { test ->
+   val status=label(panel,"${test.minutes} min",15)
+   val control=actionButton(panel,"Iniciar") {
+    val active=ConversionJobs.activeBook
+    when {
+     active==test.id -> startService(Intent(this,ConvertService::class.java)
+      .setAction(ConvertService.PAUSE).putExtra("id",test.id))
+     active!=null -> toast("Hay otra conversión en curso")
+     labJobs.read(test.id)?.stage==ConversionStage.DONE -> {
+      editorialBuilder().setTitle("¿Repetir la prueba de ${test.minutes} min?")
+       .setMessage("Se reemplazarán los fragmentos y el audio de esta prueba. Se conservarán sus informes.")
+       .setPositiveButton("Repetir") { _,_->startEndurance(test,repeat=true) }
+       .setNegativeButton("Cancelar",null).show()
+     }
+     else -> startEndurance(test,repeat=false)
+    }
+   }
+   Triple(test,status,control)
+  }
+  actionButton(panel,"Exportar resultados JSON") {
+   startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"VoxNatural-diagnostico.json"),ENDURANCE_EXPORT_REQUEST)
+  }
+  val dialog=editorialBuilder().setTitle("Laboratorio de diagnóstico").setView(dialogScroll(panel))
+   .setPositiveButton("Cerrar",null).create()
+  val update=object:Runnable {
+   override fun run() {
+    if(isDestroyed || !dialog.isShowing) return
+    for((test,status,control) in rows) {
+     val job=labJobs.read(test.id)
+     val active=ConversionJobs.activeBook
+     status.text=listOfNotNull("${test.minutes} min",job?.stage?.label,job?.percent?.let { "$it %" }).joinToString(" · ")
+     control.text=when {
+      active==test.id -> "Pausar"
+      job?.stage==ConversionStage.DONE -> "Repetir"
+      job!=null -> "Reanudar"
+      else -> "Iniciar"
+     }
+     control.isEnabled=(active==null || active==test.id) && job?.stage!=ConversionStage.STOPPING
+    }
+    refresh.postDelayed(this,1000)
+   }
+  }
+  dialog.setOnDismissListener { refresh.removeCallbacks(update) }
+  dialog.show()
+  update.run()
+ }
+
+ private fun startEndurance(test:EnduranceCase,repeat:Boolean) {
+  if(ConversionJobs.activeBook!=null) return
+  preview.stop()
+  try {
+   if(repeat) {
+    val folder=test.folder(this)
+    folder.listFiles().orEmpty().filter { it.name.startsWith("audio-") || it.name.startsWith("neural-parts") ||
+     it.name.startsWith("parts-index-") || it.name.startsWith("completed-index-") }.forEach {
+     check(it.deleteRecursively()) { "No se pudo limpiar el audio de la prueba" }
+    }
+   }
+   test.prepare(this)
+   startForegroundService(Intent(this,ConvertService::class.java).setAction(ConvertService.RUN_ENDURANCE)
+    .putExtra("id",test.id))
+  } catch(error:Exception) {
+   toast(error.message ?: "No se pudo iniciar la prueba")
   }
  }
 
@@ -2340,6 +2414,19 @@ class MainActivity : Activity() {
   super.onActivityResult(request,result,data)
   if(result!=RESULT_OK) return
   val uri=data?.data?:return
+  if(request==ENDURANCE_EXPORT_REQUEST) {
+   work.execute {
+    val result=runCatching {
+     val report=exportEndurance(this).toString(2)
+     val out=contentResolver.openOutputStream(uri) ?: error("No se pudo abrir el destino")
+     out.bufferedWriter().use { it.write(report) }
+    }
+    refresh.post {
+     if(!isDestroyed) toast(result.exceptionOrNull()?.message ?: "Resultados de diagnóstico guardados")
+    }
+   }
+   return
+  }
   if(request==15) {
    coverTarget?.takeIf(bookIdPattern::matches)?.let { libraryBook(File(docs,it)) }?.let { storeCover(it,uri) }
    coverTarget=null

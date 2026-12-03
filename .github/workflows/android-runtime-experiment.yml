@@ -118,6 +118,8 @@ jobs:
           mkdir -p standalone
           cp "$apk" standalone/VoxNatural-Pruebas.apk
           (cd standalone && sha256sum VoxNatural-Pruebas.apk | tee APK.sha256)
+          stat -c 'apk_file_bytes=%s' standalone/VoxNatural-Pruebas.apk | tee standalone/APK.bytes
+          git rev-parse HEAD | tee standalone/APK.commit
       - uses: actions/upload-artifact@v4
         with:
           name: VoxNatural-UNAM-instalacion-paralela
@@ -273,6 +275,12 @@ jobs:
           grep -E '^OK \(' qa-device/storage-test.txt
           adb exec-out run-as "$package" cat files/qa-storage.txt > qa-device/installed-storage.txt
           cat qa-device/installed-storage.txt
+          adb shell am instrument -w -e class com.voxnatural.app.EnduranceLabAndroidTest \
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee qa-device/endurance-test.txt
+          adb exec-out run-as "$package" cat files/qa-endurance-report.json > qa-device/endurance-report.json || true
+          adb exec-out run-as "$package" cat files/qa-endurance-30-report.json > qa-device/endurance-30-report.json || true
+          grep -F 'OK (2 tests)' qa-device/endurance-test.txt
+          test -s qa-device/endurance-report.json && test -s qa-device/endurance-30-report.json
           stat -c 'apk_file_bytes=%s' runtime-apk/VoxNatural-Pruebas.apk
 
       - name: Verify WAVs from the fragment comparison
