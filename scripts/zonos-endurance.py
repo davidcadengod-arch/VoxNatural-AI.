@@ -50,7 +50,8 @@ def measure(command, corpus, output):
                 combined.setparams((1, 2, 44100, 0, 'NONE', 'not compressed'))
                 for round_number in range(1, 13):
                     for index, section in enumerate(sections):
-                        payload = json.dumps({'text': section, 'stream': False, 'format': 'wav', 'seed': 724 + index}).encode()
+                        payload = json.dumps({'text': section, 'language': 'es', 'text_normalization': False,
+                                              'stream': False, 'format': 'wav', 'seed': 724 + index}).encode()
                         request = Request(base + '/v2/generate', data=payload, headers={'Content-Type': 'application/json'})
                         start = time.monotonic()
                         with urlopen(request, timeout=180) as result:
@@ -80,7 +81,8 @@ def measure(command, corpus, output):
             with audio.open('rb') as file:
                 digest = file_digest(file, 'sha256').hexdigest()
             latency = sum(p['synthesis_seconds'] for p in records)
-            report = {'load_seconds': load_seconds, 'audio_seconds_before_joins': duration, 'synthesis_seconds': latency,
+            report = {'language': 'es', 'text_normalization': False, 'load_seconds': load_seconds,
+                      'audio_seconds_before_joins': duration, 'synthesis_seconds': latency,
                       'rtf': latency / duration, 'segments': len(records), 'first_rss_kib': records[0]['VmRSS'],
                       'last_rss_kib': records[-1]['VmRSS'], 'peak_rss_kib': max(p['VmHWM'] for p in records),
                       'corpus_sha256': sha256(corpus.read_bytes()).hexdigest(), 'wav_sha256': digest}
